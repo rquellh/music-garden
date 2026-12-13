@@ -1,0 +1,67 @@
+/** Starting the sound on the first tap, and play, pause, tempo and volume after that. */
+import { getTransport, start } from 'tone';
+import type { AudioGraph } from '../types.ts';
+import { initAudio, volToGain } from './mixer.ts';
+
+/** What the sound needs from the garden. */
+export interface Listener {
+  audio: AudioGraph | null;
+  playing: boolean;
+  attachAll(): void;
+  updateMix(): void;
+}
+
+export interface Sound {
+  /** Starts the audio (once) and the transport. Resolves to whether it worked. */
+  begin(tempo: number, volume: number): Promise<boolean>;
+  started(): boolean;
+  /** Pauses or resumes; returns whether it is now playing. */
+  togglePlay(): boolean;
+  setTempo(bpm: number): void;
+  setVolume(percent: number): void;
+}
+
+export function createSound(garden: Listener): Sound {
+  let started = false;
+  return {
+    async begin(tempo, volume) {
+      if (started) {
+        return true;
+      }
+      try {
+        await start();
+        const transport = getTransport();
+        transport.bpm.value = tempo;
+        garden.audio = initAudio(volume);
+        garden.attachAll();
+        garden.updateMix();
+        transport.start('+0.08');
+        started = true;
+        garden.playing = true;
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    started: () => started,
+    togglePlay() {
+      const transport = getTransport();
+      if (garden.playing) {
+        transport.pause();
+        garden.playing = false;
+      } else {
+        transport.start('+0.05');
+        garden.playing = true;
+      }
+      return garden.playing;
+    },
+    setTempo(bpm) {
+      if (started) {
+        getTransport().bpm.rampTo(bpm, 0.3);
+      }
+    },
+    setVolume(percent) {
+      garden.audio?.master.gain.rampTo(volToGain(percent), 0.1);
+    },
+  };
+}
