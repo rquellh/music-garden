@@ -3,7 +3,7 @@ import { LatheGeometry, Mesh, SphereGeometry, Vector2, Vector3 } from 'three';
 import { must } from '../must.ts';
 import { taperTube } from '../tube.ts';
 import type { PlantKind } from './common.ts';
-import { plantMat } from './common.ts';
+import { glowFrame, groundGlow, plantMat } from './common.ts';
 
 export const bell: PlantKind = {
   build(p, rng) {
@@ -74,6 +74,7 @@ export const bell: PlantKind = {
       p.group.add(bellMesh, bulb);
       p.heads.push({ late, mats: [bellM, bulbM], meshes: [bellMesh, bulb], pulse: 0 });
     }
+    groundGlow(p, 0xff_c4_6b, 0.7);
   },
 
   onNote(p, { idx, late }) {
@@ -82,6 +83,7 @@ export const bell: PlantKind = {
   },
 
   animate(p, dt, { glowBoost, twinkle }) {
+    glowFrame(p, glowBoost);
     for (const h of p.heads) {
       h.pulse *= Math.exp(-dt * 2.6);
       for (const m of h.mats) {

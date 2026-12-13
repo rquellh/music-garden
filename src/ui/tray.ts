@@ -11,6 +11,13 @@ export function showSeed(type: PlantType): void {
   }
 }
 
+/** Shows only the seeds that grow here. */
+export function showSeeds(types: ReadonlyArray<PlantType>): void {
+  for (const b of buttons) {
+    b.hidden = !isPlantType(b.dataset.type) || !types.includes(b.dataset.type);
+  }
+}
+
 /** `onPick` gets the type, and whether it came from the keyboard (so should be planted at once). */
 export function setupTray(onPick: (type: PlantType, fromKeyboard: boolean) => void): void {
   for (const b of buttons) {

@@ -91,6 +91,64 @@
         line-height: 1.35;
       }
 
+      .bloom-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 10px;
+      }
+      #land-name {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--ink-dim);
+        white-space: nowrap;
+      }
+      #bloom {
+        position: relative;
+        flex: 1;
+        max-width: 170px;
+        height: 6px;
+        border-radius: 999px;
+        background: rgba(240, 236, 214, 0.12);
+        box-shadow: inset 0 0 0 1px rgba(240, 236, 214, 0.08);
+        overflow: hidden;
+      }
+      #bloom-fill {
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        background: linear-gradient(90deg, #4fa27a, var(--moss) 55%, #ffd79a);
+        box-shadow: 0 0 10px rgba(143, 215, 168, 0.7);
+        transform: scaleX(0);
+        transform-origin: left center;
+        transition: transform 0.6s ease-out;
+      }
+      #bloom.full {
+        box-shadow: 0 0 14px rgba(255, 215, 154, 0.55);
+      }
+      #bloom-hint {
+        font-size: 14px;
+      }
+      #bloom-hint[hidden],
+      #path-btn[hidden],
+      #lands[hidden],
+      #journey[hidden],
+      #journey-carry[hidden],
+      #travel-btn[hidden],
+      .seed[hidden] {
+        display: none;
+      }
+      #path-btn {
+        margin-top: 10px;
+        pointer-events: auto;
+        min-height: 44px;
+        background: rgba(244, 182, 126, 0.18);
+        border-color: rgba(244, 182, 126, 0.55);
+        box-shadow: 0 0 22px rgba(244, 182, 126, 0.35);
+        text-shadow: none;
+      }
+
       .glass {
         background: var(--glass);
         border: 1px solid var(--line);
@@ -178,6 +236,25 @@
         font-size: 14px;
         color: var(--ink-dim);
         text-align: center;
+        margin-top: 2px;
+      }
+      #lands {
+        display: flex;
+        gap: 6px;
+      }
+      #lands .btn {
+        flex: 1;
+        padding: 0 6px;
+        font-size: 14px;
+      }
+      #lands .btn[aria-pressed='true'] {
+        background: rgba(143, 215, 168, 0.14);
+        border-color: rgba(143, 215, 168, 0.5);
+      }
+      #lands-label {
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--ink-dim);
         margin-top: 2px;
       }
       #panel-toggle {
@@ -273,11 +350,57 @@
         background: rgba(240, 140, 110, 0.2);
       }
 
-      #toast {
+      #notices {
         position: fixed;
         left: 50%;
         bottom: 112px;
-        transform: translate(-50%, 8px);
+        transform: translateX(-50%);
+        width: max-content;
+        max-width: calc(100vw - 20px);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        z-index: 5;
+        pointer-events: none;
+      }
+      #journey {
+        pointer-events: auto;
+        width: min(340px, calc(100vw - 20px));
+        box-sizing: border-box;
+        padding: 14px;
+        border-radius: 16px;
+      }
+      #journey h2 {
+        margin: 0 2px 4px;
+        font-size: 17px;
+        font-weight: 700;
+      }
+      #journey p {
+        margin: 0 2px 10px;
+        font-size: 15px;
+        font-weight: 500;
+        line-height: 1.4;
+        color: var(--ink-dim);
+      }
+      #journey .row,
+      #journey-carry {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      #journey-carry {
+        margin-bottom: 6px;
+      }
+      #journey .btn {
+        flex: 1;
+      }
+      #travel-btn {
+        background: rgba(244, 182, 126, 0.2);
+        border-color: rgba(244, 182, 126, 0.55);
+      }
+      #toast {
+        transform: translateY(8px);
         padding: 8px 16px;
         border-radius: 999px;
         font-size: 15px;
@@ -287,12 +410,11 @@
         transition:
           opacity 0.25s,
           transform 0.25s;
-        z-index: 5;
         white-space: nowrap;
       }
       #toast.show {
         opacity: 1;
-        transform: translate(-50%, 0);
+        transform: translateY(0);
       }
 
       #overlay {
@@ -370,13 +492,17 @@
         .seed {
           width: 76px;
         }
-        #toast {
+        #notices {
           bottom: 104px;
+        }
+        .bloom-row {
+          margin-top: 8px;
         }
       }
       @media (prefers-reduced-motion: reduce) {
         #overlay,
         #toast,
+        #bloom-fill,
         .seed {
           transition: none;
         }
@@ -386,17 +512,38 @@
   <body>
     <canvas
       id="scene"
+      data-testid="island"
       tabindex="-1"
       aria-label="Floating island garden. Tap the island to plant the chosen seed; tap a plant to open its options; drag to look around."
     ></canvas>
 
     <header class="title">
       <h1>Music garden</h1>
-      <p id="hint">Pick a seed, tap the island to plant it</p>
+      <p id="hint" data-testid="hint">Pick a seed, tap the island to plant it</p>
+      <div class="bloom-row">
+        <p id="land-name" data-testid="land-name">Twilight meadow</p>
+        <div
+          id="bloom"
+          data-testid="meter"
+          role="meter"
+          aria-label="Bloom"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+          aria-valuetext="0% in bloom"
+        >
+          <div id="bloom-fill"></div>
+        </div>
+      </div>
+      <p id="bloom-hint" data-testid="meter-hint" hidden>
+        Mature plants of different kinds fill the bloom
+      </p>
+      <button id="path-btn" data-testid="path" class="btn glass" type="button" hidden></button>
     </header>
 
     <button
       id="panel-toggle"
+      data-testid="panel-toggle"
       class="btn glass"
       type="button"
       aria-expanded="false"
@@ -412,9 +559,15 @@
       >Controls
     </button>
 
-    <section id="panel" class="glass" aria-label="Garden controls">
+    <section id="panel" data-testid="panel" class="glass" aria-label="Garden controls">
       <div class="row">
-        <button id="play-btn" class="btn" type="button" aria-pressed="false">
+        <button
+          id="play-btn"
+          data-testid="panel-play"
+          class="btn"
+          type="button"
+          aria-pressed="false"
+        >
           <svg id="play-icon" viewBox="0 0 16 16" aria-hidden="true">
             <path d="M4 2.5v11l9-5.5z" fill="currentColor" /></svg
           ><span id="play-label">Play</span>
@@ -422,25 +575,91 @@
       </div>
       <label class="field" for="tempo"
         >Tempo <output id="tempo-val" for="tempo">78 BPM</output>
-        <input id="tempo" type="range" min="60" max="110" step="1" value="78" />
+        <input
+          id="tempo"
+          data-testid="panel-tempo"
+          type="range"
+          min="60"
+          max="110"
+          step="1"
+          value="78"
+        />
       </label>
       <label class="field" for="tod"
         >Time of day <span class="val" id="tod-val">Dusk</span>
-        <input id="tod" type="range" min="0" max="100" step="1" value="35" />
+        <input
+          id="tod"
+          data-testid="panel-tod"
+          type="range"
+          min="0"
+          max="100"
+          step="1"
+          value="35"
+        />
       </label>
       <label class="field" for="volume"
         >Volume <output id="volume-val" for="volume">80%</output>
-        <input id="volume" type="range" min="0" max="100" step="1" value="80" />
+        <input
+          id="volume"
+          data-testid="panel-volume"
+          type="range"
+          min="0"
+          max="100"
+          step="1"
+          value="80"
+        />
       </label>
       <div class="row">
-        <button id="undo-btn" class="btn" type="button">Undo plant</button>
-        <button id="clear-btn" class="btn" type="button">Clear</button>
+        <button id="undo-btn" data-testid="panel-undo" class="btn" type="button">Undo plant</button>
+        <button id="clear-btn" data-testid="panel-clear" class="btn" type="button">Clear</button>
       </div>
-      <div id="count" aria-live="polite">6 of 16 plants</div>
+      <div id="count" data-testid="panel-count" aria-live="polite">0 of 16 plants</div>
+      <div id="lands-group" role="group" aria-labelledby="lands-label">
+        <div id="lands" data-testid="lands" hidden>
+          <span id="lands-label" class="sr">Lands</span>
+          <button
+            id="land-meadow"
+            data-testid="lands-meadow"
+            class="btn"
+            type="button"
+            data-land="meadow"
+            aria-pressed="true"
+          >
+            Meadow
+          </button>
+          <button
+            id="land-crystal"
+            data-testid="lands-crystal"
+            class="btn"
+            type="button"
+            data-land="crystal"
+            aria-pressed="false"
+          >
+            Crystal
+          </button>
+          <button
+            id="land-dunes"
+            data-testid="lands-dunes"
+            class="btn"
+            type="button"
+            data-land="dunes"
+            aria-pressed="false"
+          >
+            Dunes
+          </button>
+        </div>
+      </div>
     </section>
 
-    <nav id="tray" class="glass" aria-label="Seeds" aria-describedby="tray-help">
-      <button class="seed" id="seed-bell" data-type="bell" type="button" aria-pressed="true">
+    <nav id="tray" data-testid="tray" class="glass" aria-label="Seeds" aria-describedby="tray-help">
+      <button
+        class="seed"
+        id="seed-bell"
+        data-testid="tray-bell"
+        data-type="bell"
+        type="button"
+        aria-pressed="true"
+      >
         <svg viewBox="0 0 40 40" aria-hidden="true">
           <g fill="none" stroke="#7fb06a" stroke-width="1.8" stroke-linecap="round">
             <path d="M20 37C19 29 22 21 17 12" />
@@ -453,7 +672,14 @@
         </svg>
         <span>Bell flower</span>
       </button>
-      <button class="seed" id="seed-moss" data-type="moss" type="button" aria-pressed="false">
+      <button
+        class="seed"
+        id="seed-moss"
+        data-testid="tray-moss"
+        data-type="moss"
+        type="button"
+        aria-pressed="false"
+      >
         <svg viewBox="0 0 40 40" aria-hidden="true">
           <path
             d="M4 33Q6 22 15 23Q19 15 27 19Q35 19 36 33Z"
@@ -470,7 +696,14 @@
         </svg>
         <span>Moss pad</span>
       </button>
-      <button class="seed" id="seed-reed" data-type="reed" type="button" aria-pressed="false">
+      <button
+        class="seed"
+        id="seed-reed"
+        data-testid="tray-reed"
+        data-type="reed"
+        type="button"
+        aria-pressed="false"
+      >
         <svg viewBox="0 0 40 40" aria-hidden="true">
           <g fill="none" stroke="#9cc879" stroke-width="1.7" stroke-linecap="round">
             <path d="M12 37Q11 25 8 14" />
@@ -487,7 +720,14 @@
         </svg>
         <span>Pulse reed</span>
       </button>
-      <button class="seed" id="seed-drum" data-type="drum" type="button" aria-pressed="false">
+      <button
+        class="seed"
+        id="seed-drum"
+        data-testid="tray-drum"
+        data-type="drum"
+        type="button"
+        aria-pressed="false"
+      >
         <svg viewBox="0 0 40 40" aria-hidden="true">
           <path d="M16.5 36Q18 28 17.5 22H23Q22.5 28 24.5 36Z" fill="#dccfb4" />
           <path d="M5 22Q7 8 20 7Q33 8 35 22Z" fill="#e88a5a" />
@@ -500,7 +740,14 @@
         </svg>
         <span>Root drum</span>
       </button>
-      <button class="seed" id="seed-vine" data-type="vine" type="button" aria-pressed="false">
+      <button
+        class="seed"
+        id="seed-vine"
+        data-testid="tray-vine"
+        data-type="vine"
+        type="button"
+        aria-pressed="false"
+      >
         <svg viewBox="0 0 40 40" aria-hidden="true">
           <path
             d="M20 37C9 33 11 23 20 23C29 23 29 14 20 13C13 12 14 5 21 4"
@@ -522,30 +769,167 @@
         </svg>
         <span>Firefly vine</span>
       </button>
+      <button
+        class="seed"
+        id="seed-chime"
+        data-testid="tray-chime"
+        data-type="chime"
+        type="button"
+        aria-pressed="false"
+        hidden
+      >
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <path d="M6 6H34" stroke="#9cc0c8" stroke-width="1.8" stroke-linecap="round" />
+          <g stroke="#9cc0c8" stroke-width="0.9">
+            <path d="M11 6V10M17 6V8M23 6V9M29 6V8" />
+          </g>
+          <g fill="#b8f0ff" fill-opacity="0.85" stroke="#e6fbff" stroke-width="0.8">
+            <rect x="9" y="10" width="4" height="20" rx="2" />
+            <rect x="15" y="8" width="4" height="26" rx="2" />
+            <rect x="21" y="9" width="4" height="22" rx="2" />
+            <rect x="27" y="8" width="4" height="17" rx="2" />
+          </g>
+          <circle cx="20" cy="37" r="1.4" fill="#e6fbff" />
+        </svg>
+        <span>Glass chime</span>
+      </button>
+      <button
+        class="seed"
+        id="seed-geode"
+        data-testid="tray-geode"
+        data-type="geode"
+        type="button"
+        aria-pressed="false"
+        hidden
+      >
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <path
+            d="M4 35Q6 27 13 26H28Q35 27 36 35Z"
+            fill="#2a4a56"
+            stroke="#5fa8b0"
+            stroke-width="1.4"
+          />
+          <g fill="#7fd8c8" stroke="#c8fff4" stroke-width="0.9" stroke-linejoin="round">
+            <path d="M12 29L10 17L14 12L16 28Z" />
+            <path d="M17 29L18 9L21 4L24 10L23 29Z" />
+            <path d="M24 29L27 15L31 18L29 30Z" />
+          </g>
+          <path d="M19.5 10L21 6.5" stroke="#f0fffb" stroke-width="1" stroke-linecap="round" />
+        </svg>
+        <span>Geode hum</span>
+      </button>
+      <button
+        class="seed"
+        id="seed-cactus"
+        data-testid="tray-cactus"
+        data-type="cactus"
+        type="button"
+        aria-pressed="false"
+        hidden
+      >
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <g fill="#7f9a5a" stroke="#d8e8a0" stroke-width="1.3" stroke-linejoin="round">
+            <path d="M16 37V10Q16 5 20 5Q24 5 24 10V37Z" />
+            <path d="M16 24H11Q8 24 8 20V15Q8 13 10 13Q12 13 12 15V19H16" />
+            <path d="M24 20H28V13Q28 11 30 11Q32 11 32 13V19Q32 24 28 24H24" />
+          </g>
+          <path d="M20 9V33" stroke="#c0d488" stroke-width="0.9" />
+          <circle cx="20" cy="5" r="2" fill="#fff0c8" />
+          <circle cx="30" cy="10.5" r="1.3" fill="#fff0c8" />
+        </svg>
+        <span>Moon cactus</span>
+      </button>
+      <button
+        class="seed"
+        id="seed-lily"
+        data-testid="tray-lily"
+        data-type="lily"
+        type="button"
+        aria-pressed="false"
+        hidden
+      >
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <g fill="none" stroke="#a8b88a" stroke-width="1.7" stroke-linecap="round">
+            <path d="M20 37Q19 24 22 12" />
+            <path d="M20 37Q14 31 9 30" />
+            <path d="M20 37Q27 32 31 33" />
+          </g>
+          <g fill="#ffe0c0" stroke="#fff4e4" stroke-width="0.7">
+            <path d="M22 12Q15 9 14 3Q20 5 22 11Z" />
+            <path d="M22 12Q29 9 31 3Q25 5 22 11Z" />
+            <path d="M22 12Q21 5 22 1Q24 5 22 12Z" />
+          </g>
+          <circle cx="22" cy="12" r="1.6" fill="#ffd08a" />
+        </svg>
+        <span>Wind lily</span>
+      </button>
     </nav>
     <p id="tray-help" class="sr">
       Choose a seed, then tap the island to plant it. With a keyboard, activating a seed button
       plants it in a random open spot.
     </p>
 
-    <div id="popover" class="glass" role="dialog" aria-labelledby="pop-title" hidden>
+    <div
+      id="popover"
+      data-testid="popover"
+      class="glass"
+      role="dialog"
+      aria-labelledby="pop-title"
+      hidden
+    >
       <div id="pop-title">Bell flower</div>
       <div class="row">
-        <button id="pop-mute" class="btn" type="button" aria-pressed="false">Mute</button>
-        <button id="pop-reseed" class="btn" type="button">Reseed</button>
-        <button id="pop-remove" class="btn" type="button">Remove</button>
+        <button
+          id="pop-mute"
+          data-testid="popover-mute"
+          class="btn"
+          type="button"
+          aria-pressed="false"
+        >
+          Mute
+        </button>
+        <button id="pop-reseed" data-testid="popover-reseed" class="btn" type="button">
+          Reseed
+        </button>
+        <button id="pop-remove" data-testid="popover-remove" class="btn" type="button">
+          Remove
+        </button>
       </div>
     </div>
 
-    <div id="toast" class="glass" role="status" aria-live="polite"></div>
+    <div id="notices">
+      <div id="toast" data-testid="toast" class="glass" role="status" aria-live="polite"></div>
+      <section
+        id="journey"
+        data-testid="journey"
+        class="glass"
+        aria-labelledby="journey-title"
+        aria-live="polite"
+        hidden
+      >
+        <h2 id="journey-title">Full bloom</h2>
+        <p id="journey-text"></p>
+        <div id="journey-carry" data-testid="journey-carry" hidden></div>
+        <div class="row">
+          <button id="travel-btn" data-testid="journey-travel" class="btn" type="button" hidden>
+            Travel
+          </button>
+          <button id="journey-close" data-testid="journey-close" class="btn" type="button">
+            Close
+          </button>
+        </div>
+      </section>
+    </div>
 
-    <div id="overlay">
+    <div id="overlay" data-testid="cover">
       <div class="card">
-        <button id="begin-btn" type="button">Tap to begin</button>
-        <p>Sound on. Six plants are already growing; add your own and let the garden play.</p>
+        <button id="begin-btn" data-testid="cover-begin" type="button">Tap to begin</button>
+        <p id="overlay-text">
+          Sound on. The island is bare: pick a seed, tap the ground, and let the garden grow.
+        </p>
       </div>
     </div>
 
-    <script type="module" src="/src/app.ts"></script>
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

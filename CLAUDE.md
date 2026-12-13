@@ -1,23 +1,32 @@
 # Music Garden
 
 Strict TypeScript, Vite, three.js and Tone.js. `DEVELOPING.md` covers running and checking, and `README.md` is for visitors.
-It began as a single-file prototype (`music-mocks/garden/index.html`) and is a faithful port of it: same look, sound and
-behaviour.
+It began as a single-file prototype (`music-mocks/garden/index.html`). Every land starts with a bare island; mature plants
+fill a bloom meter that opens the path to the next land.
 
 ## Files
 
 - `index.html`: the page's markup and styles (the 400 px layout and reduced-motion rules live here)
-- `src/app.ts`: builds everything, wires the controls, starts the sound on the first tap, runs the frame loop
+- `src/main.ts`: the entry point. `src/app.ts`: `startApp` builds everything (tests pass fake stage and sound), wires the
+  controls, starts the sound on the first tap, runs the frame loop. `src/report.ts`: `window.gardenReport()` for E2E tests
+- `src/land.ts`: the lands (meadow, crystal hollow, moon dunes): palette, scale and native seeds. The contract between
+  `world/`, `music/` and `game/`
 - `src/types.ts`: the shapes the modules hand each other, such as `Plant`, `Phrase`, `PlantAudio` and `Burst`
 - `src/math.ts`, `src/must.ts`, `src/tube.ts`: small helpers, the seeded random source, `reduced` (motion), tapered tubes
-- `src/music/`: `scale.ts` (pentatonic, pad chords), `phrases.ts` (each plant's loop from its seed), `voices.ts` (one synth a
-  type), `mixer.ts` (buses, delay, reverb, levels), `player.ts` (plays phrases on the transport), `transport.ts` (start, play,
-  tempo, volume)
+- `src/game/`: `bloom.ts` (pure meter maths), `harmony.ts` (links between plants whose notes coincide), `lands.ts`
+  (progress, travel, carried seeds), `save.ts` (localStorage, key `music-garden:journey:v1`), `game.ts` (ties them together)
+- `src/music/`: `scale.ts` (the current land's scale and chords; `setScale`), `phrases.ts` (each plant's loop from its
+  seed), `voices.ts` (a few synths a plant, reused), `mixer.ts` (shared reverb, delay, compressor, limiter, ducking, levels),
+  `player.ts` (plays phrases on the transport), `transport.ts` (start, play, tempo, volume, `setLand`, `bloom`)
 - `src/plants/`: `common.ts` (the shared plant shader and `PlantKind`), one file a type (`bell`, `moss`, `reed`, `drum`,
-  `vine`), `kinds.ts`, `catalog.ts` (names, colours, the 16-plant limit), `garden.ts` (planting, growing, wilting)
+  `vine`, and the land seeds `chime`, `geode`, `cactus`, `lily`), `kinds.ts`, `catalog.ts` (names, colours, the 16-plant
+  limit), `garden.ts` (planting, growing, wilting, maturity)
 - `src/world/`: `stage.ts` (renderer, camera, controls, bloom), `sky.ts`, `lights.ts`, `island.ts` (with roots), `rocks.ts`,
-  `fireflies.ts` (fireflies and spark bursts), `rings.ts`, `timeOfDay.ts`, `shared.ts` (clock and fog uniforms)
-- `src/ui/`: `tray.ts`, `panel.ts`, `popover.ts`, `overlay.ts`, `toast.ts`, `pointer.ts` (tap to plant or select, drag to look)
+  `fireflies.ts` (fireflies and spark bursts), `rings.ts`, `timeOfDay.ts` (mixes the current land's palette),
+  `land.ts` (`createLandLook`: recolours and set pieces a land), `bloomfx.ts` (celebration, path, travel, harmony threads),
+  `tint.ts`, `shared.ts` (clock and fog uniforms)
+- `src/ui/`: `tray.ts`, `panel.ts`, `popover.ts`, `overlay.ts`, `toast.ts`, `journey.ts` (meter, path, land card and
+  picker), `pointer.ts` (tap to plant or select, drag to look)
 
 ## Rules
 
@@ -29,7 +38,19 @@ behaviour.
   forbids `import * as`.
 - Plants are built from seeded random numbers: keep the order of `rng()` calls, or every saved seed grows differently. The
   moss chord order uses `Array.prototype.sort` with a random comparator; `toSorted` compares in another order.
-- Notes are scheduled with the time the transport passes in, from a microtask just after its callback (see `player.ts`).
+- Notes are scheduled at the `time` the transport passes in; visuals and harmony follow through `Tone.Draw` (`player.ts`).
+- The bloom meter never drains and there is no way to fail. Variety fills it faster than duplicates.
+- Every melodic note goes through `pentaMidi`, so all plants stay in the current land's scale.
+
+## Tests
+
+Use the `test-planning` skill to decide what to test, then `vitest-testing` or `e2e-testing` to write it. Commands are in
+`DEVELOPING.md`. E2E tests start from a saved journey in localStorage; the page has no test-only addresses.
+
+## Hosting
+
+GitHub Pages, published by `.github/workflows/publish.yml` on every push to `main`. Pull requests run lint, format, Vitest
+and Playwright.
 
 ## Look
 

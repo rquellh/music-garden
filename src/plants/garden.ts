@@ -14,6 +14,7 @@ import {
 import { updateMix } from '../music/mixer.ts';
 import { genPhrase } from '../music/phrases.ts';
 import { attachAudio, detachAudio } from '../music/player.ts';
+import type { NoteHandler } from '../music/player.ts';
 import type { AudioGraph, Burst, Plant, PlantBody, PlantType } from '../types.ts';
 import { R, topHeight } from '../world/island.ts';
 import { TIME } from '../world/shared.ts';
@@ -27,7 +28,12 @@ export interface GardenOptions {
   onChange: () => void;
   /** A plant started to wilt away. */
   onRemove: (p: Plant) => void;
+  /** A plant played a note, on the frame it sounds. */
+  onNote?: NoteHandler;
 }
+
+/** How far grown a plant is, 0 to 1 over its first 30 seconds; `now` is performance.now(). */
+export const maturity = (p: Plant, now: number): number => clamp01((now - p.born) / 1000 / 30);
 
 export class Garden {
   readonly plants: Array<Plant> = [];
@@ -51,6 +57,7 @@ export class Garden {
     const late = p.U.uLate.value > 0.9;
     p.pulse = Math.max(p.pulse, vel);
     KINDS[p.type].onNote(p, { idx, vel, dur, late, burst: this.#o.burst });
+    this.#o.onNote?.(p, idx, vel, dur);
   };
 
   /** Plants a seed at (x, z), as if planted `ageSec` seconds ago. */
@@ -147,6 +154,17 @@ export class Garden {
     }
   }
 
+  /** Takes every plant away at once, without wilting: for leaving the land. */
+  clear(): void {
+    for (let p = this.plants.at(-1); p; p = this.plants.at(-1)) {
+      this.removePlant(p, true);
+    }
+    for (const p of this.#dying) {
+      this.#dispose(p);
+    }
+    this.#dying.length = 0;
+  }
+
   /** The most recently planted. */
   newest(): Plant | undefined {
     let last = this.plants[0];
@@ -201,7 +219,7 @@ export class Garden {
       const g = clamp01(age / 3.6);
       p.U.uGrow.value = easeOutCubic(g);
       p.U.uLate.value = easeInOut(clamp01((age - 8) / 14));
-      const mat = clamp01(age / 30);
+      const mat = maturity(p, now);
       const s = (0.35 + 0.65 * easeOutBack(g)) * (1 + 0.22 * easeInOut(mat)) * p.baseScale;
       p.group.scale.setScalar(s);
       p.U.uDim.value = lerp(p.U.uDim.value, p.muted ? 0.4 : 1, 1 - Math.exp(-dt * 5));

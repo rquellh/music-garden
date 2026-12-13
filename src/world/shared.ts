@@ -12,3 +12,9 @@ export const FOGU = {
   fogNear: { value: 1 },
   fogFar: { value: 1000 },
 };
+
+/** Sprite sizes: pixels per world unit at distance one. The stage sets it on resize. */
+export const POINT_SCALE: Uniform<number> = { value: 1 };
+
+/** The renderer's pixel ratio, as the stage uses it. */
+export const DPR = Math.min(window.devicePixelRatio || 1, 2);

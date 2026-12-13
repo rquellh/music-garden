@@ -2,7 +2,7 @@
 import { Mesh, SphereGeometry, Vector3 } from 'three';
 import { taperTube } from '../tube.ts';
 import type { PlantKind } from './common.ts';
-import { plantMat } from './common.ts';
+import { glowFrame, groundGlow, plantMat } from './common.ts';
 
 export const reed: PlantKind = {
   build(p, rng) {
@@ -40,6 +40,7 @@ export const reed: PlantKind = {
         .translate(top.x, top.y - 0.02, top.z);
       p.group.add(new Mesh(tg, (late ? mats.tl : mats.te).material));
     }
+    groundGlow(p, 0xd4_f5_8a, 0.55);
   },
 
   onNote(p, { idx, vel }) {
@@ -47,6 +48,7 @@ export const reed: PlantKind = {
   },
 
   animate(p, dt, { glowBoost, twinkle }) {
+    glowFrame(p, glowBoost);
     const b = p.U.uBend;
     p.bendV += (-b.value * 26 - p.bendV * 4.2) * dt;
     b.value += p.bendV * dt;

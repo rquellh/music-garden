@@ -9,7 +9,16 @@ import type {
 } from 'three';
 import type { Gain, Loop, Panner, ToneAudioNode } from 'tone';
 
-export type PlantType = 'bell' | 'moss' | 'reed' | 'drum' | 'vine' | 'chime' | 'geode' | 'cactus' | 'lily';
+export type PlantType =
+  | 'bell'
+  | 'moss'
+  | 'reed'
+  | 'drum'
+  | 'vine'
+  | 'chime'
+  | 'geode'
+  | 'cactus'
+  | 'lily';
 
 /** A shader uniform: an object, so that several materials can share it. */
 export interface Uniform<T> {

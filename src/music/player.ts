@@ -1,19 +1,66 @@
-/** Gives a plant its voice and plays its phrase on the transport, a 16th note at a time. */
+/**
+ * Gives a plant its voice and plays its phrase on the transport, a 16th note at a time. Notes are scheduled at the
+ * exact time the transport passes in, and the plant's glow is drawn at that same moment through `Draw`.
+ */
 import { Gain, Loop, Panner, Time, getDraw, getTransport } from 'tone';
 import { clamp01, mtof } from '../math.ts';
 import { must } from '../must.ts';
-import type { AudioGraph, Plant, StepEvent } from '../types.ts';
-import { CHORDS, STEP_TICKS, pentaMidi } from './scale.ts';
-import { makeVoice } from './voices.ts';
+import type { AudioGraph, Plant, PlantType, StepEvent } from '../types.ts';
+import { duck } from './mixer.ts';
+import { STEP_TICKS, chordAt, inMode, pentaMidi } from './scale.ts';
+import { disposeVoice, makeVoice } from './voices.ts';
 
 /** Shows a note on the plant: which part (`idx`), how hard, and for pads how long. */
 export type NoteHandler = (p: Plant, idx: number, vel: number, dur?: number) => void;
 
+/**
+ * The most plants of one type that sound on the same 16th: past it the later plants rest for that step, so sixteen
+ * plants never pile up into a wall. Earlier-planted plants come first.
+ */
+const STEP_CAP: Record<PlantType, number> = {
+  bell: 3,
+  moss: 4,
+  reed: 3,
+  drum: 3,
+  vine: 4,
+  chime: 2,
+  geode: 2,
+  cactus: 3,
+  lily: 3,
+};
+
+/** How many plants of each type have played at `capTime`. */
+const used = new Map<PlantType, number>();
+let capTime = -1;
+
+function admit(type: PlantType, time: number): boolean {
+  if (Math.abs(time - capTime) > 0.001) {
+    capTime = time;
+    used.clear();
+  }
+  const n = used.get(type) ?? 0;
+  if (n >= STEP_CAP[type]) {
+    return false;
+  }
+  used.set(type, n + 1);
+  return true;
+}
+
 /** How far grown the plant's music is: from sparse to its full phrase over 30 seconds. */
 const maturity = (p: Plant): number => clamp01((performance.now() - p.born) / 1000 / 30);
 
+const freq = (p: Plant, i: number): number => mtof(pentaMidi(p.phrase.root, i));
+
+const bars = (n: number): number => Time('1m').toSeconds() * n;
+
 /** Plays one step's notes at `time`, and returns what to show for it. */
-function play(p: Plant, ev: StepEvent, step: number, time: number): Parameters<NoteHandler> {
+function play(
+  p: Plant,
+  ev: StepEvent,
+  step: number,
+  time: number,
+  audio: AudioGraph,
+): Parameters<NoteHandler> {
   const ph = p.phrase;
   const voice = must(p.audio).voice;
   const v = ev.v ?? 0.7;
@@ -21,41 +68,61 @@ function play(p: Plant, ev: StepEvent, step: number, time: number): Parameters<N
   const mat = maturity(p);
   switch (p.type) {
     case 'bell':
-      voice.trigger(mtof(pentaMidi(ph.root, i)), 1.2, time, v);
+      voice.trigger(freq(p, i), 1.2, time, v);
       return [p, i, v];
     case 'reed':
-      voice.trigger(mtof(pentaMidi(ph.root, i)), 0.11, time, v);
+      voice.trigger(freq(p, i), 0.11, time, v);
       return [p, i, v];
     case 'drum': {
       const n = ev.n ?? 0;
-      voice.trigger(mtof(n), 0.3, time, v);
+      voice.trigger(mtof(inMode(n)), 0.3, time, v);
+      duck(audio, time, v);
       return [p, ev.kick === true ? 0 : 1 + (n % 2), v];
     }
     case 'vine':
-      voice.trigger(mtof(pentaMidi(ph.root, i)), 0.2, time, v);
+      voice.trigger(freq(p, i), 0.2, time, v);
       if (ev.dbl === true && mat > 0.3) {
-        voice.trigger(
-          mtof(pentaMidi(ph.root, i + 2)),
-          0.2,
-          time + Time('32n').toSeconds(),
-          v * 0.7,
-        );
+        voice.trigger(freq(p, i + 2), 0.2, time + Time('32n').toSeconds(), v * 0.7);
       }
       return [p, i, v];
     case 'moss': {
-      const chord = must(CHORDS[Math.floor(step / 32) % CHORDS.length]);
+      const chord = chordAt(step);
       const n = 3 + Math.round(mat * 2);
       const notes = [chord[0], ...ph.order.slice(0, n - 1).map((k) => chord[k])].map((m) =>
         mtof(must(m) + ph.oct),
       );
-      const dur = Time(ev.short === true ? '1m' : '2m').toSeconds() * 0.92;
+      const dur = bars(ev.short === true ? 1 : 2) * 0.92;
       voice.trigger(notes, dur, time, ev.short === true ? 0.35 : 0.55);
       return [p, 0, 1, dur];
+    }
+    case 'chime': {
+      // a small struck cluster, strummed a few milliseconds apart
+      const degrees = ev.dbl === true && mat > 0.3 ? [i, i + 1, i + 3] : [i, i + 2];
+      degrees.forEach((d, k) => {
+        voice.trigger(freq(p, d), 2.4, time + k * 0.03, v * (1 - k * 0.18));
+      });
+      return [p, i, v];
+    }
+    case 'geode': {
+      const dur = bars(ev.short === true ? 1.8 : 3.6);
+      voice.trigger([freq(p, i), freq(p, i + 3)], dur, time, v);
+      return [p, 0, v, dur];
+    }
+    case 'cactus':
+      voice.trigger(freq(p, i), 0.5, time, v);
+      if (ev.dbl === true && mat > 0.3) {
+        voice.trigger(freq(p, i + 2), 0.4, time + Time('32n').toSeconds(), v * 0.6);
+      }
+      return [p, i, v];
+    case 'lily': {
+      const dur = bars(ev.short === true ? 0.5 : 1) * 0.95;
+      voice.trigger(freq(p, i), dur, time, v);
+      return [p, i, v, dur];
     }
   }
 }
 
-function tick(p: Plant, time: number, onNote: NoteHandler): void {
+function tick(p: Plant, time: number, audio: AudioGraph, onNote: NoteHandler): void {
   if (!p.audio || p.wilting) {
     return;
   }
@@ -72,17 +139,12 @@ function tick(p: Plant, time: number, onNote: NoteHandler): void {
   if (ev.thr > ph.base + ph.grow * maturity(p)) {
     return;
   }
-  // Played just after the transport callback, still well before `time`. A polysynth makes its voices as it needs
-  // them, and a new moss voice drops its default oscillators without a time, which Tone warns about when it happens
-  // inside a transport callback.
-  queueMicrotask(() => {
-    try {
-      const shown = play(p, ev, step, time);
-      getDraw().schedule(() => onNote(...shown), time);
-    } catch {
-      // Voice stealing has edge cases: skip the note.
-    }
-  });
+  // muted plants still glow in time, but do not take a place under the cap
+  if (!p.muted && !admit(p.type, time)) {
+    return;
+  }
+  const shown = play(p, ev, step, time, audio);
+  getDraw().schedule(() => onNote(...shown), time);
 }
 
 export function attachAudio(p: Plant, audio: AudioGraph | null, onNote: NoteHandler): void {
@@ -95,7 +157,7 @@ export function attachAudio(p: Plant, audio: AudioGraph | null, onNote: NoteHand
   pan.connect(audio.bus[p.type]);
   const voice = makeVoice(p.type);
   voice.output.connect(gain);
-  const loop = new Loop((time) => tick(p, time, onNote), '16n');
+  const loop = new Loop((time) => tick(p, time, audio, onNote), '16n');
   const t0 = (Math.floor(getTransport().ticks / STEP_TICKS) + 1) * STEP_TICKS;
   loop.start(`${t0}i`);
   p.audio = { gain, pan, voice, loop };
@@ -122,13 +184,13 @@ export function detachAudio(p: Plant, fade: number): void {
   setTimeout(
     () => {
       try {
-        a.voice.output.dispose();
+        disposeVoice(a.voice);
         a.gain.dispose();
         a.pan.dispose();
       } catch {
         // already gone
       }
     },
-    fade * 1000 + 4500,
+    fade * 1000 + 6000,
   );
 }
