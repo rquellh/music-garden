@@ -746,6 +746,11 @@ export interface Island {
   top: Mesh;
   /** Recolours the island for a land. */
   paint(palette: LandPalette, look: IslandLook): void;
+  /**
+   * Draws only `share` (0 to 1) of the grass tufts the land grows, for slow devices. The tufts were scattered in random
+   * order, so a lower share thins them evenly across the island.
+   */
+  setGrassShare(share: number): void;
 }
 
 /** The meadow's island look. */
@@ -771,6 +776,11 @@ export function createIsland(): Island {
   group.add(spill.points);
   const grassN = grass.mesh.count;
   const specksN = specks.count;
+  let landGrass = 1;
+  let grassShare = 1;
+  const showGrass = (): void => {
+    grass.mesh.count = Math.round(grassN * landGrass * grassShare);
+  };
   const island: Island = {
     group,
     top: top.mesh,
@@ -781,10 +791,15 @@ export function createIsland(): Island {
       derive(palette.rock, MEADOW.rock, SHADE.root, roots.root.color);
       roots.tip.color.setHex(look.rootTip);
       topU.uRipple.value = look.ripples;
-      grass.mesh.count = Math.round(grassN * clamp01(look.grass));
+      landGrass = clamp01(look.grass);
+      showGrass();
       specks.count = Math.round(specksN * clamp01(0.3 + 0.7 * look.grass));
       spill.color.value.setHex(look.spill);
       spill.bright.value = look.spillBright;
+    },
+    setGrassShare(share) {
+      grassShare = clamp01(share);
+      showGrass();
     },
   };
   island.paint(MEADOW, MEADOW_ISLAND);

@@ -214,11 +214,62 @@ const GLOW_FS = `
     gl_FragColor = vec4(uEmissive, a);
   }`;
 
+const SHADOW_VS = `
+  varying vec2 vP;
+  #include <fog_pars_vertex>
+  void main() {
+    vP = position.xz;
+    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+  }`;
+
+// Black with a soft radial falloff, normally blended so it darkens whatever ground is under it. It spreads from
+// under the stem as the plant grows, lightens as it wilts, and fades into the fog like the ground does.
+const SHADOW_FS = `
+  uniform float uGrow, uDim, uWilt;
+  varying vec2 vP;
+  #include <fog_pars_fragment>
+  void main() {
+    float d = length(vP) / mix(0.35, 1.0, uGrow);
+    float a = smoothstep(1.0, 0.1, d);
+    a *= a;
+    a *= 0.78 * smoothstep(0.0, 0.25, uGrow) * (1.0 - 0.45 * uWilt) * mix(0.6, 1.0, uDim);
+    gl_FragColor = vec4(0.0, 0.0, 0.0, a);
+    #include <fog_fragment>
+  }`;
+
+/** One unit disc lying flat, shared by every contact shadow. */
+const SHADOW_DISC = new CircleGeometry(1, 24).rotateX(-Math.PI / 2).translate(0, 0.05, 0);
+
+/** A soft dark contact shadow under plant `p`, drawn before its glow, so the plant sits on the ground. */
+function contactShadow(p: PlantBody, radius: number): void {
+  const material = new ShaderMaterial({
+    uniforms: { uGrow: p.U.uGrow, uWilt: p.U.uWilt, uDim: p.U.uDim, ...FOGU },
+    vertexShader: SHADOW_VS,
+    fragmentShader: SHADOW_FS,
+    fog: true,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const disc = new Mesh(SHADOW_DISC, material);
+  disc.scale.setScalar(radius * 0.75);
+  disc.renderOrder = 0.5;
+  p.group.add(disc);
+}
+
 /** Each plant's ground glow, found by its group (the plant object itself is copied after building). */
 const glows = new WeakMap<object, PlantMat>();
 
-/** A soft pool of light on the ground under plant `p`. Call at the end of `build`; it draws no random numbers. */
+/**
+ * A soft pool of light on the ground under plant `p`, over a dark contact shadow. Call at the end of `build`; it draws
+ * no random numbers.
+ */
 export function groundGlow(p: PlantBody, color: number, radius: number, glow = 0.24): void {
+  contactShadow(p, radius);
   const uGlow = { value: glow };
   const uPulse = { value: 0 };
   const material = new ShaderMaterial({

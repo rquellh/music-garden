@@ -17,12 +17,16 @@ fill a bloom meter that opens the path to the next land.
   (progress, travel, carried seeds), `save.ts` (localStorage, key `music-garden:journey:v1`), `game.ts` (ties them together)
 - `src/music/`: `scale.ts` (the current land's scale and chords; `setScale`), `phrases.ts` (each plant's loop from its
   seed), `voices.ts` (a few synths a plant, reused), `mixer.ts` (shared reverb, delay, compressor, limiter, ducking, levels),
-  `player.ts` (plays phrases on the transport), `transport.ts` (start, play, tempo, volume, `setLand`, `bloom`)
+  `player.ts` (plays phrases on the transport), `transport.ts` (start, play, tempo, volume, `setLand`, `bloom`),
+  `lazy.ts` (the stand-in sound `main.ts` uses: Tone is its own chunk, loaded after first paint, audio unlocked inside
+  the tap), `engine.ts` (lets `garden.ts` reach the voices without importing Tone)
 - `src/plants/`: `common.ts` (the shared plant shader and `PlantKind`; parts can set `sheen`, `translucency`, `flat`),
-  `leaf.ts` (curved, cupped strips for leaves, petals and blades), one file a type (`bell`, `moss`, `reed`, `drum`,
+  `leaf.ts` (curved, cupped strips for leaves, petals and blades), `prewarm.ts` (compiles every plant's shaders when
+  idle), one file a type (`bell`, `moss`, `reed`, `drum`,
   `vine`, and the land seeds `chime`, `geode`, `cactus`, `lily`), `kinds.ts`, `catalog.ts` (names, colours, the 16-plant
   limit), `garden.ts` (planting, growing, wilting, maturity)
-- `src/world/`: `stage.ts` (renderer, camera, controls, bloom), `sky.ts`, `lights.ts`, `island.ts` (with roots), `rocks.ts`,
+- `src/world/`: `stage.ts` (renderer, camera, controls, MSAA, bloom, vignette and grade), `quality.ts` (tiers and the
+  frame-time governor), `sky.ts`, `lights.ts`, `island.ts` (with roots), `rocks.ts`,
   `fireflies.ts` (fireflies and spark bursts), `rings.ts`, `timeOfDay.ts` (mixes the current land's palette),
   `land.ts` (`createLandLook`: recolours and set pieces a land), `bloomfx.ts` (celebration, path, travel, harmony threads),
   `tint.ts`, `shared.ts` (clock and fog uniforms)
@@ -43,6 +47,8 @@ fill a bloom meter that opens the path to the next land.
 - Notes are scheduled at the `time` the transport passes in; visuals and harmony follow through `Tone.Draw` (`player.ts`).
 - The bloom meter never drains and there is no way to fail. Variety fills it faster than duplicates.
 - Every melodic note goes through `pentaMidi`, so all plants stay in the current land's scale.
+- Keep phones quick: nothing in the main chunk imports `tone` at runtime, and when idle the frame loop draws every other
+  frame. New look work should fit the quality tiers in `world/quality.ts`.
 
 ## Tests
 

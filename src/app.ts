@@ -10,6 +10,7 @@ import type { Listener, Sound } from './music/transport.ts';
 import { find } from './must.ts';
 import { MAX_PLANTS, TYPES } from './plants/catalog.ts';
 import { Garden } from './plants/garden.ts';
+import { prewarmWhenIdle } from './plants/prewarm.ts';
 import { gardenReport } from './report.ts';
 import type { Burst, Plant, PlantType } from './types.ts';
 import { setupJourney, showBloomColours } from './ui/journey.ts';
@@ -33,6 +34,7 @@ import type { Island } from './world/island.ts';
 import { createLandLook } from './world/land.ts';
 import { addLights } from './world/lights.ts';
 import type { Lights } from './world/lights.ts';
+import { createGovernor, startTier } from './world/quality.ts';
 import { addRings } from './world/rings.ts';
 import type { Rings } from './world/rings.ts';
 import { addRocks } from './world/rocks.ts';
@@ -340,10 +342,43 @@ function main(stage: Stage, createSound: Edges['createSound']): void {
     blocked: isSheetOpen,
   });
 
+  const governor = createGovernor(
+    startTier(window.devicePixelRatio || 1, window.matchMedia('(pointer: coarse)').matches),
+    (tier) => {
+      stage.setQuality(tier);
+      world.island.setGrassShare(tier.grass);
+    },
+  );
+  // Any pointer, wheel or key activity brings the full frame rate back at once.
+  let active = performance.now();
+  for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown'] as const) {
+    window.addEventListener(type, () => (active = performance.now()), { passive: true });
+  }
+  /** Nothing moves but the slow turn and sway: draw every other frame. */
+  const resting = (now: number): boolean =>
+    !garden.playing &&
+    !selection.plant &&
+    !isSheetOpen() &&
+    !pointer.isDown() &&
+    now - Math.max(active, pointer.lastInteract()) > 8000;
+
   let last = performance.now();
+  let skipped = false;
+  let shown = false;
   function frame(now: number): void {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    if (resting(now)) {
+      governor.pause();
+      if (!skipped) {
+        skipped = true;
+        return;
+      }
+    } else {
+      governor.frame(now);
+    }
+    // A frame skipped while resting still counts: up to two frames' time.
+    const dt = Math.min(skipped ? 0.1 : 0.05, Math.max(0, (now - last) / 1000));
+    skipped = false;
     last = now;
     TIME.value += dt;
     if (selection.plant) {
@@ -352,7 +387,7 @@ function main(stage: Stage, createSound: Edges['createSound']): void {
     } else if (!reduced && !pointer.isDown() && now - pointer.lastInteract() > 5000) {
       controls.autoRotate = true;
     }
-    controls.update();
+    controls.update(dt);
     garden.update(dt, now);
     play.update(dt, now);
     world.burst.update(dt, TIME.value);
@@ -366,6 +401,10 @@ function main(stage: Stage, createSound: Edges['createSound']): void {
       world.rings.selected.scale.setScalar(1 + Math.sin(TIME.value * 3) * 0.04);
     }
     stage.composer.render();
+    if (!shown) {
+      shown = true;
+      prewarmWhenIdle(stage.renderer, stage.scene, stage.camera);
+    }
   }
 
   showTimeOfDay(applyTimeOfDay(sheetValues.timeOfDay(), stage, world.lights));
