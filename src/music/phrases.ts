@@ -91,7 +91,76 @@ function moss(ph: Phrase, rng: Rng, d: number): void {
   ph.grow = 0.6;
 }
 
-const BY_TYPE = { bell, reed, drum, vine, moss } as const;
+/** Sparse glass chimes: a few struck clusters a phrase. */
+function chime(ph: Phrase, rng: Rng, d: number): void {
+  ph.root = d < 0.45 ? 84 : 72;
+  for (let s = 0; s < 32; s += 4) {
+    if (rng() < 0.3) {
+      ph.steps[s] = {
+        i: Math.floor(rng() * 7),
+        thr: rng(),
+        v: 0.4 + rng() * 0.35,
+        dbl: rng() < 0.4,
+      };
+    }
+  }
+  const first = ph.steps[0] ?? { i: 2, thr: 0, v: 0.6 };
+  first.thr = 0;
+  ph.steps[0] = first;
+  ph.base = 0.22 - d * 0.06;
+  ph.grow = 0.35;
+}
+
+/** A low drone four bars long: root and fifth swelling in, sometimes a softer fifth below halfway. */
+function geode(ph: Phrase, rng: Rng, d: number): void {
+  ph.len = 64;
+  ph.steps = Array.from({ length: 64 }, () => null);
+  ph.root = d < 0.45 ? 48 : 36;
+  ph.steps[0] = { i: 0, thr: 0, v: 0.7 };
+  if (rng() < 0.55) {
+    ph.steps[32] = { i: pick(rng, [0, -2]), thr: 0.4 + rng() * 0.3, v: 0.5, short: true };
+  }
+  ph.base = 0.3;
+  ph.grow = 0.5;
+}
+
+/** A wooden ostinato on eighth notes that wanders a step or two at a time. */
+function cactus(ph: Phrase, rng: Rng, d: number): void {
+  ph.root = d < 0.45 ? 72 : 60;
+  let i = 2 + Math.floor(rng() * 3);
+  for (let s = 0; s < 32; s += 2) {
+    const down = s % 8 === 0;
+    if (down || rng() < 0.5) {
+      i = clamp(i + pick(rng, [-1, 1, 1, 2, -2]), 0, 8);
+      ph.steps[s] = {
+        i,
+        thr: down ? rng() * 0.4 : rng(),
+        v: (down ? 0.65 : 0.45) + rng() * 0.2,
+        dbl: rng() < 0.15,
+      };
+    }
+  }
+  must(ph.steps[0]).thr = 0;
+  ph.base = 0.25 - d * 0.1;
+  ph.grow = 0.4;
+}
+
+/** Long breathy notes: one on the bar, and sometimes more on the beats after it. */
+function lily(ph: Phrase, rng: Rng, d: number): void {
+  ph.root = d < 0.45 ? 72 : 60;
+  let i = Math.floor(rng() * 5);
+  ph.steps[0] = { i, thr: 0, v: 0.6 };
+  for (const s of [8, 16, 24]) {
+    if (rng() < 0.5) {
+      i = clamp(i + pick(rng, [-2, -1, 1, 2]), 0, 7);
+      ph.steps[s] = { i, thr: 0.2 + rng() * 0.6, v: 0.45 + rng() * 0.2, short: rng() < 0.5 };
+    }
+  }
+  ph.base = 0.3;
+  ph.grow = 0.45;
+}
+
+const BY_TYPE = { bell, reed, drum, vine, moss, chime, geode, cactus, lily } as const;
 
 export function genPhrase(p: Source): Phrase {
   const rng = mulberry32(p.seed);

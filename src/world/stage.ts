@@ -24,6 +24,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { reduced } from '../math.ts';
 import type { Uniform } from '../types.ts';
+import { DPR, POINT_SCALE } from './shared.ts';
 
 ColorManagement.enabled = false;
 
@@ -36,14 +37,15 @@ export function legacyLit<T extends Material>(material: T): T {
   return material;
 }
 
+/** The parts of the renderer, composer and bloom the rest of the page uses (so tests can stand in for them). */
 export interface Stage {
-  renderer: WebGLRenderer;
+  renderer: Pick<WebGLRenderer, 'domElement' | 'setClearColor'>;
   scene: Scene;
   fog: FogExp2;
   camera: PerspectiveCamera;
   controls: OrbitControls;
-  composer: EffectComposer;
-  bloom: UnrealBloomPass;
+  composer: Pick<EffectComposer, 'render'>;
+  bloom: Pick<UnrealBloomPass, 'strength'>;
   /** Sprite sizes: pixels per world unit at distance one. */
   pointScale: Uniform<number>;
   dpr: number;
@@ -59,7 +61,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
     return null;
   }
   renderer.outputColorSpace = LinearSRGBColorSpace;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = DPR;
   renderer.setPixelRatio(dpr);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
 
@@ -94,7 +96,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
-  const pointScale = { value: 1 };
+  const pointScale = POINT_SCALE;
   let baseDist = 13.5;
   function resize(): void {
     const w = window.innerWidth;

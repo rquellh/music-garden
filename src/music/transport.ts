@@ -1,7 +1,9 @@
 /** Starting the sound on the first tap, and play, pause, tempo and volume after that. */
 import { getTransport, start } from 'tone';
+import type { LandScale } from '../land.ts';
 import type { AudioGraph } from '../types.ts';
-import { initAudio, volToGain } from './mixer.ts';
+import { bloom, initAudio, volToGain, wash } from './mixer.ts';
+import { setScale } from './scale.ts';
 
 /** What the sound needs from the garden. */
 export interface Listener {
@@ -19,10 +21,16 @@ export interface Sound {
   togglePlay(): boolean;
   setTempo(bpm: number): void;
   setVolume(percent: number): void;
+  /** Move to a land's scale; existing phrases re-pitch on their next loop. `fade` seconds of reverb-wash crossfade. */
+  setLand(scale: LandScale, fade: number): void;
+  /** A short swell when the bloom meter fills: a rising shimmer + a sustained chord of the current land, about 4 s. */
+  bloom(): void;
 }
 
 export function createSound(garden: Listener): Sound {
   let started = false;
+  /** A scale change waiting for the top of its reverb wash. */
+  let pending: ReturnType<typeof setTimeout> | null = null;
   return {
     async begin(tempo, volume) {
       if (started) {
@@ -62,6 +70,27 @@ export function createSound(garden: Listener): Sound {
     },
     setVolume(percent) {
       garden.audio?.master.gain.rampTo(volToGain(percent), 0.1);
+    },
+    setLand(scale, fade) {
+      if (pending !== null) {
+        clearTimeout(pending);
+        pending = null;
+      }
+      const audio = garden.audio;
+      // Before the first tap there is no sound yet: just remember the scale.
+      if (!audio || !started || fade <= 0) {
+        setScale(scale);
+        return;
+      }
+      pending = wash(audio, fade, () => {
+        pending = null;
+        setScale(scale);
+      });
+    },
+    bloom() {
+      if (garden.audio && started) {
+        bloom(garden.audio);
+      }
     },
   };
 }

@@ -1,12 +1,15 @@
 /** The page: builds the world and the garden, wires the controls, starts the sound on the first tap, and runs the loop. */
 import { Vector3 } from 'three';
+import { createGame } from './game/game.ts';
+import type { Game } from './game/game.ts';
 import { reduced } from './math.ts';
-import { createSound } from './music/transport.ts';
-import type { Sound } from './music/transport.ts';
+import type { Listener, Sound } from './music/transport.ts';
 import { find } from './must.ts';
 import { MAX_PLANTS, TYPES } from './plants/catalog.ts';
 import { Garden } from './plants/garden.ts';
+import { gardenReport } from './report.ts';
 import type { Burst, Plant, PlantType } from './types.ts';
+import { setupJourney } from './ui/journey.ts';
 import { hideOverlay, setupOverlay } from './ui/overlay.ts';
 import {
   closePanel,
@@ -20,9 +23,11 @@ import { setupPointer } from './ui/pointer.ts';
 import { closePopover, openPopover, placePopover, setupPopover, showMuted } from './ui/popover.ts';
 import { toast } from './ui/toast.ts';
 import { setupTray, showSeed } from './ui/tray.ts';
+import { createBloomFx } from './world/bloomfx.ts';
 import { addFireflies, createBurst } from './world/fireflies.ts';
 import { createIsland, islandRadius, topHeight } from './world/island.ts';
 import type { Island } from './world/island.ts';
+import { createLandLook } from './world/land.ts';
 import { addLights } from './world/lights.ts';
 import type { Lights } from './world/lights.ts';
 import { addRings } from './world/rings.ts';
@@ -30,19 +35,8 @@ import type { Rings } from './world/rings.ts';
 import { addRocks } from './world/rocks.ts';
 import { TIME } from './world/shared.ts';
 import { addSky } from './world/sky.ts';
-import { createStage } from './world/stage.ts';
 import type { Stage } from './world/stage.ts';
-import { applyTimeOfDay } from './world/timeOfDay.ts';
-
-/** The garden you find on arrival: type, x, z, seed, and how many seconds ago it was planted. */
-const STARTERS: Array<[PlantType, number, number, number, number]> = [
-  ['moss', -0.7, 0.35, 11, 26],
-  ['bell', 1.25, -0.85, 23, 19],
-  ['reed', -1.9, -1.2, 5, 13],
-  ['drum', 1.0, 1.75, 41, 9],
-  ['vine', -1.5, 1.95, 77, 4.5],
-  ['bell', 2.45, 0.85, 9, 1.2],
-];
+import { applyTimeOfDay, timeOfDay } from './world/timeOfDay.ts';
 
 interface World {
   lights: Lights;
@@ -123,8 +117,15 @@ async function begin(sound: Sound): Promise<void> {
   }
 }
 
+/** Planting where tapped, and choosing what grows here. */
+interface Planting {
+  plantAt: (x: number, z: number) => void;
+  /** The seeds that grow here changed; the chosen one goes back to the bell flower if it is not among them. */
+  seedsChanged: (types: ReadonlyArray<PlantType>) => void;
+}
+
 /** Seeds: choosing one, and planting it where tapped or, from the keyboard, somewhere open. */
-function setupPlanting({ world, garden, sound }: Parts): (x: number, z: number) => void {
+function setupPlanting({ world, garden, sound }: Parts): Planting {
   let seedType: PlantType = 'bell';
   function setSeed(type: PlantType): void {
     seedType = type;
@@ -171,7 +172,14 @@ function setupPlanting({ world, garden, sound }: Parts): (x: number, z: number) 
     }
   });
   setSeed('bell');
-  return (x, z) => plantAt(x, z, false);
+  return {
+    plantAt: (x, z) => plantAt(x, z, false),
+    seedsChanged: (types) => {
+      if (!types.includes(seedType)) {
+        setSeed('bell');
+      }
+    },
+  };
 }
 
 function setupControls({ stage, world, garden, sound, selection }: Parts): void {
@@ -227,9 +235,51 @@ function setupControls({ stage, world, garden, sound, selection }: Parts): void 
   window.addEventListener('resize', () => stage.resize());
 }
 
-function main(stage: Stage): void {
+/** The bloom meter, the threads between plants in harmony, and travel between lands. */
+function setupGame(
+  { stage, world, garden, sound }: Parts,
+  planting: Planting,
+): Game & { threads: () => number } {
+  const fx = createBloomFx(stage.scene, stage);
+  let threads = 0;
+  const ui = setupJourney({
+    travel: () => void game.travel(),
+    visit: (id) => void game.travel(id),
+  });
+  const game = createGame({
+    garden,
+    tempo: panelValues.tempo,
+    sound,
+    look: createLandLook(stage.scene, stage, world.lights, world.island),
+    fx: {
+      ...fx,
+      setThreads: (pairs) => {
+        threads = pairs.length;
+        fx.setThreads(pairs);
+      },
+    },
+    ui: {
+      ...ui,
+      seeds: (types) => {
+        ui.seeds(types);
+        planting.seedsChanged(types);
+      },
+    },
+  });
+  return {
+    ...game,
+    update: (dt, now) => {
+      game.update(dt, now);
+      fx.update(dt, TIME.value);
+    },
+    threads: () => threads,
+  };
+}
+
+function main(stage: Stage, createSound: Edges['createSound']): void {
   const world = buildWorld(stage);
   const selection = new Selection(stage, world.rings);
+  let game: Game | null = null;
   const garden = new Garden({
     scene: stage.scene,
     burst: world.burst,
@@ -239,10 +289,21 @@ function main(stage: Stage): void {
         selection.deselect();
       }
     },
+    onNote: (p) => game?.note(p),
   });
   const parts: Parts = { stage, world, garden, sound: createSound(garden), selection };
-  const plantAt = setupPlanting(parts);
+  const planting = setupPlanting(parts);
   setupControls(parts);
+  const play = setupGame(parts, planting);
+  game = play;
+  window.gardenReport = () =>
+    gardenReport({
+      garden,
+      journey: () => play.journey(),
+      tempo: panelValues.tempo,
+      timeOfDay,
+      threads: () => play.threads(),
+    });
   const { controls } = stage;
   const pointer = setupPointer({
     canvas: stage.renderer.domElement,
@@ -254,7 +315,7 @@ function main(stage: Stage): void {
     selected: () => selection.plant,
     select: (p) => selection.select(p),
     deselect: () => selection.deselect(),
-    plantAt,
+    plantAt: planting.plantAt,
   });
 
   let last = performance.now();
@@ -263,11 +324,15 @@ function main(stage: Stage): void {
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
     TIME.value += dt;
-    if (!reduced && !pointer.isDown() && now - pointer.lastInteract() > 5000) {
+    if (selection.plant) {
+      // Hold the view still so the popover's buttons stay where they are.
+      controls.autoRotate = false;
+    } else if (!reduced && !pointer.isDown() && now - pointer.lastInteract() > 5000) {
       controls.autoRotate = true;
     }
     controls.update();
     garden.update(dt, now);
+    play.update(dt, now);
     world.burst.update(dt, TIME.value);
     world.updateRocks(dt, TIME.value);
     world.island.group.position.y = reduced ? 0 : Math.sin(TIME.value * 0.35) * 0.06;
@@ -282,17 +347,23 @@ function main(stage: Stage): void {
   }
 
   showTimeOfDay(applyTimeOfDay(panelValues.timeOfDay(), stage, world.lights));
+  showCount(garden.plants.length, MAX_PLANTS);
   stage.resize();
   showPlaying(false);
-  for (const [type, x, z, seed, age] of STARTERS) {
-    garden.createPlant(type, x, z, seed, age);
-  }
   requestAnimationFrame(frame);
 }
 
-const stage = createStage(find<HTMLCanvasElement>('scene'));
-if (stage) {
-  main(stage);
-} else {
-  find('hint').textContent = 'WebGL is not available in this browser.';
+/** The page's edges: what draws the picture and what makes the sound. `main.ts` passes the real ones; tests, fakes. */
+export interface Edges {
+  createStage: (canvas: HTMLCanvasElement) => Stage | null;
+  createSound: (garden: Listener) => Sound;
+}
+
+export function startApp(edges: Edges): void {
+  const stage = edges.createStage(find<HTMLCanvasElement>('scene'));
+  if (stage) {
+    main(stage, edges.createSound);
+  } else {
+    find('hint').textContent = 'WebGL is not available in this browser.';
+  }
 }

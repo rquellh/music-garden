@@ -1,4 +1,4 @@
-/** Glowing points: fireflies drifting around the island, and bursts of sparks. */
+/** Glowing points: fireflies drifting around the island, pollen floating over it, and bursts of sparks. */
 import {
   AdditiveBlending,
   BufferAttribute,
@@ -30,10 +30,15 @@ function makeSprite(): CanvasTexture {
   return new CanvasTexture(c);
 }
 
-const sprite = makeSprite();
+export const sprite = makeSprite();
 
 /** How bright the fireflies are; the time of day sets it. */
 export const fireflyBright: Uniform<number> = { value: 1 };
+/** The fireflies' colour; each land sets it. */
+export const fireflyColor: Uniform<Color> = { value: new Color(0xff_d9_8a) };
+/** The pollen's colour and how much of it shows; each land sets them. */
+export const pollenColor: Uniform<Color> = { value: new Color(0xff_e8_b8) };
+export const pollenAmount: Uniform<number> = { value: 1 };
 
 export function addFireflies(scene: Scene, pointScale: Uniform<number>, dpr: number): void {
   const N = 170;
@@ -61,7 +66,7 @@ export function addFireflies(scene: Scene, pointScale: Uniform<number>, dpr: num
       uScale: pointScale,
       uBright: fireflyBright,
       uMotion: { value: reduced ? 0.25 : 1 },
-      uColor: { value: new Color(0xff_d9_8a) },
+      uColor: fireflyColor,
       uMaxPx: { value: 14 * dpr },
     },
     transparent: true,
@@ -90,6 +95,67 @@ export function addFireflies(scene: Scene, pointScale: Uniform<number>, dpr: num
   const pts = new Points(g, m);
   pts.frustumCulled = false;
   scene.add(pts);
+  scene.add(makePollen(pointScale, dpr));
+}
+
+/** Specks of pollen and tiny petals drifting up over the island and fading. Moves on the shared clock alone. */
+function makePollen(pointScale: Uniform<number>, dpr: number): Points {
+  const N = 120;
+  const pos = new Float32Array(N * 3);
+  const ph = new Float32Array(N);
+  const sz = new Float32Array(N);
+  const rng = mulberry32(61);
+  for (let i = 0; i < N; i++) {
+    const a = rng() * Math.PI * 2;
+    const r = Math.sqrt(rng()) * 4.6;
+    pos[i * 3] = Math.cos(a) * r;
+    pos[i * 3 + 1] = rng() * 3;
+    pos[i * 3 + 2] = Math.sin(a) * r;
+    ph[i] = rng();
+    sz[i] = 0.025 + rng() * rng() * 0.06;
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(pos, 3));
+  g.setAttribute('aPhase', new BufferAttribute(ph, 1));
+  g.setAttribute('aSize', new BufferAttribute(sz, 1));
+  const m = new ShaderMaterial({
+    uniforms: {
+      uTime: TIME,
+      uTex: { value: sprite },
+      uScale: pointScale,
+      uAmount: pollenAmount,
+      uMotion: { value: reduced ? 0.3 : 1 },
+      uColor: pollenColor,
+      uMaxPx: { value: 6 * dpr },
+    },
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    vertexShader: `
+      uniform float uTime, uScale, uAmount, uMotion, uMaxPx;
+      attribute float aPhase, aSize;
+      varying float vA;
+      void main() {
+        float t = uTime * uMotion;
+        float u = fract(position.y / 3.0 + t * (0.012 + aPhase * 0.012));
+        vec3 p = position;
+        p.y = u * 3.0 - 0.1;
+        p.x += sin(t * 0.21 + aPhase * 6.28 + u * 4.0) * 0.5;
+        p.z += cos(t * 0.17 + aPhase * 9.0 + u * 3.0) * 0.5;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = min(aSize * uScale / -mv.z, uMaxPx);
+        float flick = 0.6 + 0.4 * sin(uTime * (1.5 + aPhase * 2.0) + aPhase * 30.0);
+        vA = smoothstep(0.0, 0.15, u) * smoothstep(1.0, 0.6, u) * flick * uAmount * step(aPhase, uAmount);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform sampler2D uTex; uniform vec3 uColor;
+      varying float vA;
+      void main() { float a = texture2D(uTex, gl_PointCoord).r * vA; gl_FragColor = vec4(uColor * a * 0.9, a); }`,
+  });
+  const pts = new Points(g, m);
+  pts.frustumCulled = false;
+  return pts;
 }
 
 export function createBurst(scene: Scene, pointScale: Uniform<number>): Burst {

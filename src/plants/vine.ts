@@ -6,7 +6,7 @@ import { must } from '../must.ts';
 import { taperTube } from '../tube.ts';
 import type { PlantBody } from '../types.ts';
 import type { PlantKind } from './common.ts';
-import { plantMat } from './common.ts';
+import { glowFrame, groundGlow, plantMat } from './common.ts';
 
 interface Strand {
   late: boolean;
@@ -80,6 +80,7 @@ export const vine: PlantKind = {
     const a0 = rng() * Math.PI * 2;
     strand(p, rng, { late: false, a0, r0: 0.34, turns: 1.6, h1: H, rad: 0.03 });
     strand(p, rng, { late: true, a0: a0 + 2.6, r0: 0.24, turns: 1.2, h1: H * 0.68, rad: 0.022 });
+    groundGlow(p, 0x9a_f5_e4, 0.6);
   },
 
   onNote(p, { idx, vel, late, burst }) {
@@ -91,6 +92,7 @@ export const vine: PlantKind = {
   },
 
   animate(p, dt, { glowBoost, twinkle }) {
+    glowFrame(p, glowBoost);
     for (const b of p.berries) {
       b.pulse *= Math.exp(-dt * 2.4);
       b.mat.uPulse.value = b.pulse * 1.4 + twinkle;

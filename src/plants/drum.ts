@@ -2,7 +2,7 @@
 import { CircleGeometry, LatheGeometry, Mesh, SphereGeometry, Vector2, Vector3 } from 'three';
 import { must } from '../must.ts';
 import type { PlantKind } from './common.ts';
-import { plantMat } from './common.ts';
+import { glowFrame, groundGlow, plantMat } from './common.ts';
 
 const DEFS = [
   { s: 1, h: 0.62, d: 0, late: false },
@@ -100,6 +100,7 @@ export const drum: PlantKind = {
       p.group.add(cap);
       p.caps.push({ mesh: cap, mats: [capM, gillM, spotM], late, pulse: 0, vel: 0, sq: 0 });
     }
+    groundGlow(p, 0xff_9d_63, 0.8);
   },
 
   onNote(p, { idx, vel, late }) {
@@ -110,6 +111,7 @@ export const drum: PlantKind = {
   },
 
   animate(p, dt, { glowBoost, twinkle }) {
+    glowFrame(p, glowBoost);
     for (const c of p.caps) {
       c.vel += (-c.sq * 70 - c.vel * 7) * dt;
       c.sq += c.vel * dt;

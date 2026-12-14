@@ -2,7 +2,7 @@
 import { Mesh, SphereGeometry } from 'three';
 import { must } from '../must.ts';
 import type { PlantKind } from './common.ts';
-import { plantMat } from './common.ts';
+import { glowFrame, groundGlow, plantMat } from './common.ts';
 
 export const moss: PlantKind = {
   build(p, rng) {
@@ -53,6 +53,7 @@ export const moss: PlantKind = {
       }
     }
     p.pulseMats.push(...p.mats.filter((m) => !p.pulseMats.includes(m)));
+    groundGlow(p, 0x6f_f0_bf, 0.85);
   },
 
   onNote(p, { dur }) {
@@ -61,6 +62,7 @@ export const moss: PlantKind = {
   },
 
   animate(p, dt, { t, idle, glowBoost }) {
+    glowFrame(p, glowBoost, p.breath * 0.3);
     if (performance.now() > p.breathUntil) {
       p.breathTarget = 0;
     }

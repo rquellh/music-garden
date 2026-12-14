@@ -20,12 +20,17 @@ interface Rock {
   sp: number;
 }
 
+/** The rocks' shared material: a land tints it through `color`. */
+export const rockMat = legacyLit(
+  new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 }),
+);
+
+/** The rocks, so a land can dress them. */
+export const rockMeshes: Array<Mesh> = [];
+
 export function addRocks(scene: Scene): (dt: number, t: number) => void {
   const rocks: Array<Rock> = [];
   const rng = mulberry32(31);
-  const rockMat = legacyLit(
-    new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 }),
-  );
   const glowMat = new MeshBasicMaterial({ color: 0xff_d5_9a });
   for (let i = 0; i < 8; i++) {
     const g = new IcosahedronGeometry(1, 1);
@@ -62,6 +67,7 @@ export function addRocks(scene: Scene): (dt: number, t: number) => void {
       mesh.add(dot);
     }
     scene.add(mesh);
+    rockMeshes.push(mesh);
     rocks.push({ mesh, y0: mesh.position.y, ph: rng() * 6, sp: 0.2 + rng() * 0.3 });
   }
   return (dt, t) => {
