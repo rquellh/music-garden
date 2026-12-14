@@ -1,82 +1,124 @@
-// The "Tap to begin" cover: the island waits under it, bare, and a tap anywhere starts the sound.
+// The first visit: no cover to press. The island waits bare and silent, a faint hint says to tap it, and the first tap
+// (on the island, the tray or the More button) starts the sound, as the browser allows only after one.
 import { describe, expect, it } from 'vitest';
-import { mountPage, plantCount, pressBegin, screen } from '../support/mount.ts';
+import {
+  mountPage,
+  openSheet,
+  plantCount,
+  savedJourney,
+  screen,
+  settle,
+  tapIsland,
+} from '../support/mount.ts';
 
-describe('the cover', () => {
-  it('shows over a bare island, with no sound yet', async () => {
+describe('before the first tap', () => {
+  it('shows a bare island with no sound, and nothing to press first', async () => {
     const { sound } = await mountPage();
 
-    expect(screen.getByRole('button', { name: 'Tap to begin' })).toBeVisible();
-    expect(screen.getByText(/^Sound on. The island is bare/)).toBeVisible();
     expect(sound.status).toBe('silent');
-    expect(screen.getByRole('button', { name: 'Play' })).toHaveAttribute('aria-pressed', 'false');
-  });
-
-  it('counts no plants, with nothing to undo or clear', async () => {
-    await mountPage();
-
     expect(plantCount()).toBe('0 of 16 plants');
-    expect(screen.getByRole('button', { name: 'Undo plant' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Clear' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /begin/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Seeds' })).toBeVisible();
+    expect(screen.getByRole('meter', { name: 'Bloom' })).toBeVisible();
   });
 
-  it('starts the sound and goes away when pressed', async () => {
-    const { user, sound } = await mountPage();
+  it('has nothing to undo or clear', async () => {
+    const { user } = await mountPage();
 
-    await pressBegin(user);
+    await openSheet(user);
+
+    expect(screen.getByRole('button', { name: 'Undo plant' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Clear garden' })).toBeDisabled();
+  });
+});
+
+describe('the first tap', () => {
+  it('on the island starts the sound and plants there', async () => {
+    const { user, sound, frames } = await mountPage();
+
+    await tapIsland(user);
+    await settle();
+    frames.advance(0.1);
 
     expect(sound.status).toBe('playing');
-    expect(screen.getByRole('button', { name: 'Tap to begin' })).not.toBeVisible();
-    expect(screen.getByRole('button', { name: 'Pause' })).toHaveAttribute('aria-pressed', 'true');
+    expect(plantCount()).toBe('1 of 16 plants');
   });
 
-  it('starts the sound at the panel’s tempo and volume', async () => {
+  it('starts the sound at the sheet’s tempo, at full volume', async () => {
     const { user, sound } = await mountPage();
 
-    await pressBegin(user);
+    await tapIsland(user);
+    await settle();
 
     expect(sound.tempo).toBe(78);
     expect(sound.volume).toBe(80);
   });
 
-  it('starts from a tap anywhere on it, not only on the button', async () => {
+  it('on a seed in the tray starts the sound', async () => {
     const { user, sound } = await mountPage();
 
-    await user.click(screen.getByText(/^Sound on. The island is bare/));
-    await Promise.resolve();
+    await user.click(screen.getByRole('button', { name: 'Moss pad' }));
+    await settle();
 
     expect(sound.status).toBe('playing');
+    expect(plantCount()).toBe('0 of 16 plants');
+  });
+
+  it('on the More button starts the sound', async () => {
+    const { user, sound } = await mountPage();
+
+    await openSheet(user);
+    await settle();
+
+    expect(sound.status).toBe('playing');
+    expect(screen.getByRole('button', { name: 'Pause' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('says so when the sound cannot start, and Play tries again', async () => {
     const { user, sound } = await mountPage();
     sound.broken = true;
 
-    await pressBegin(user);
+    await tapIsland(user);
+    await settle();
 
     expect(screen.getByText('Audio could not start')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
 
+    await openSheet(user);
+    await settle();
     sound.broken = false;
     await user.click(screen.getByRole('button', { name: 'Play' }));
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
 
     expect(sound.status).toBe('playing');
     expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
   });
 });
 
-describe('the bloom hint', () => {
-  it('tells a first visitor what fills the bloom', async () => {
+describe('the hint to plant', () => {
+  it('tells a first visitor to tap the island', async () => {
     await mountPage();
 
-    expect(screen.getByText('Mature plants of different kinds fill the bloom')).toBeVisible();
+    expect(screen.getByText('Tap the island to plant')).toBeVisible();
   });
 
-  it('is not shown again on a later visit', async () => {
+  it('goes away with the first plant, for good', async () => {
+    const { user } = await mountPage();
+
+    await tapIsland(user);
+
+    expect(screen.getByText('Tap the island to plant')).not.toBeVisible();
+    expect(savedJourney().hinted).toBe(true);
+  });
+
+  it('stays until something is planted, even on a later visit', async () => {
+    await mountPage({ journey: { hinted: false, meters: { meadow: 0.2 } } });
+
+    expect(screen.getByText('Tap the island to plant')).toBeVisible();
+  });
+
+  it('is not shown once something has been planted', async () => {
     await mountPage({ journey: { hinted: true } });
 
-    expect(screen.getByText('Mature plants of different kinds fill the bloom')).not.toBeVisible();
+    expect(screen.getByText('Tap the island to plant')).not.toBeVisible();
   });
 });

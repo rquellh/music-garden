@@ -29,7 +29,7 @@ export interface Mounted {
 
 let listeners: AbortController | null = null;
 
-/** Open the page, under its "Tap to begin" cover. */
+/** Open the page: a bare island, the tray and the meter, with no sound until the first tap. */
 export async function mountPage({
   journey,
   reducedMotion = false,
@@ -93,17 +93,24 @@ export function leavePage(): void {
   document.body.replaceChildren();
 }
 
-/** Press "Tap to begin" and wait for the sound's answer. */
-export async function pressBegin(user: UserEvent): Promise<void> {
-  await user.click(screen.getByRole('button', { name: 'Tap to begin' }));
+/** Tap the chosen seed in the tray, as a first tap that starts the sound does, and wait for the sound's answer. */
+export async function startSound(user: UserEvent): Promise<void> {
+  const tray = screen.getByRole('navigation', { name: 'Seeds' });
+  await user.click(within(tray).getByRole('button', { pressed: true }));
   await settle();
 }
 
-/** Open the page and begin. */
+/** Open the page and start the sound. */
 export async function mountBegun(options?: MountOptions): Promise<Mounted> {
   const mounted = await mountPage(options);
-  await pressBegin(mounted.user);
+  await startSound(mounted.user);
   return mounted;
+}
+
+/** Press the tray's More button, which opens the sheet of controls. */
+export async function openSheet(user: UserEvent): Promise<HTMLElement> {
+  await user.click(screen.getByRole('button', { name: 'More controls' }));
+  return screen.getByRole('dialog', { name: 'Garden controls' });
 }
 
 /** Let promises the page is waiting on settle (the sound starting, a journey's next step). */
@@ -154,15 +161,16 @@ export function slider(name: string | RegExp): HTMLInputElement {
   return screen.getByRole<HTMLInputElement>('slider', { name });
 }
 
-/** The seeds the tray offers, by name, in order. */
+/** The seeds the tray offers, by name, in order (the tray's More button is not a seed). */
 export function traySeeds(): Array<string> {
   const tray = screen.getByRole('navigation', { name: 'Seeds' });
   return within(tray)
     .getAllByRole('button')
-    .map((b) => b.textContent.trim());
+    .map((b) => b.getAttribute('aria-label') ?? '')
+    .filter((name) => name !== 'More controls');
 }
 
-/** The plant count line in the panel, such as "3 of 16 plants". */
+/** The plant count screen readers are given, such as "3 of 16 plants". */
 export const plantCount = () => screen.getByText(/ of 16 plants$/).textContent;
 
 /** The journey the next visit would find. */

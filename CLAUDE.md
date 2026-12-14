@@ -25,8 +25,9 @@ fill a bloom meter that opens the path to the next land.
   `fireflies.ts` (fireflies and spark bursts), `rings.ts`, `timeOfDay.ts` (mixes the current land's palette),
   `land.ts` (`createLandLook`: recolours and set pieces a land), `bloomfx.ts` (celebration, path, travel, harmony threads),
   `tint.ts`, `shared.ts` (clock and fog uniforms)
-- `src/ui/`: `tray.ts`, `panel.ts`, `popover.ts`, `overlay.ts`, `toast.ts`, `journey.ts` (meter, path, land card and
-  picker), `pointer.ts` (tap to plant or select, drag to look)
+- `src/ui/`: `tray.ts` (icon-only seeds and the ⋯ button), `sheet.ts` (the ⋯ menu: play, undo, tempo, time of day, mute,
+  lands, clear), `popover.ts`, `toast.ts`, `journey.ts` (bloom arc, travel pill, land cards), `pointer.ts` (tap to plant
+  or select, drag to look)
 
 ## Rules
 
@@ -53,6 +54,11 @@ GitHub Pages, published by `.github/workflows/publish.yml` on every push to `mai
 and Playwright.
 
 ## Look
+
+Controls: on screen only the seed tray with one ⋯ button and the bloom meter as a slim arc above it; everything else is
+in the ⋯ sheet. No title and no begin screen: the first tap that plants (or any control) starts the sound. One travel
+affordance only, the pill above the tray. UI colour is Moss, as custom properties at `:root` in `index.html`: green-black
+glass, mint accent `#8fe3b5`. No yellow, amber or peach in the UI; seed icons keep their plants' colours.
 
 Cosy, glowing night garden on a floating island; soft bloom; the r147 prototype's colours. To keep them on r160
 (`world/stage.ts`): colour management off, linear output (no sRGB encode), no tone mapping, 8-bit composer targets, light

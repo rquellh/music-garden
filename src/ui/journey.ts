@@ -1,25 +1,29 @@
 /**
- * The journey on the page: the bloom meter under the title, the land picker in the panel, and the card above the tray
- * that tells of a full bloom, asks which seed to carry, and names each land on arrival.
+ * The journey on the page: the bloom meter's arc above the tray, the first-visit hint, the path to the next land once
+ * the bloom is full, the land chips in the sheet, and the card above the tray that tells of a bloom in the last land,
+ * asks which seed to carry, and names each land on arrival.
  */
 import type { GameUi } from '../game/game.ts';
 import type { LandId } from '../land.ts';
 import { find } from '../must.ts';
 import { TYPES } from '../plants/catalog.ts';
 import type { PlantType } from '../types.ts';
+import { closeSheet } from './sheet.ts';
+import { toast } from './toast.ts';
 import { showSeeds } from './tray.ts';
 
 const meter = find('bloom');
 const meterFill = find('bloom-fill');
+const sheetBloom = find('sheet-bloom');
 const landName = find('land-name');
-const hint = find('bloom-hint');
-const pathBtn = find<HTMLButtonElement>('path-btn');
+const hint = find('hint');
+const path = find('path');
+const pathLabel = find('path-label');
 const lands = find('lands');
 const card = find('journey');
 const cardTitle = find('journey-title');
 const cardText = find('journey-text');
 const carryBox = find('journey-carry');
-const travelBtn = find<HTMLButtonElement>('travel-btn');
 const closeBtn = find<HTMLButtonElement>('journey-close');
 
 /** Seconds the arrival card stays up, unless it holds the focus. */
@@ -28,11 +32,13 @@ const ARRIVAL_SECONDS = 9;
 let hideTimer = 0;
 /** Settles a pending carry choice: with the seed, or null when the card is closed. */
 let settleCarry: ((t: PlantType | null) => void) | null = null;
+/** Where the open path leads, if it is open. */
+let pathTo: string | null = null;
 
 export interface JourneyActions {
   /** Follow the open path. */
   travel: () => void;
-  /** Go back to a land already reached. */
+  /** Go to a land already reached. */
   visit: (id: LandId) => void;
 }
 
@@ -42,7 +48,6 @@ function openCard(title: string, text: string): void {
   cardText.textContent = text;
   carryBox.replaceChildren();
   carryBox.hidden = true;
-  travelBtn.hidden = true;
   closeBtn.textContent = 'Close';
   card.hidden = false;
 }
@@ -52,51 +57,59 @@ function closeCard(): void {
   card.hidden = true;
   const settle = settleCarry;
   settleCarry = null;
+  path.hidden = pathTo === null;
   settle?.(null);
 }
 
 export function setupJourney(actions: JourneyActions): GameUi {
-  pathBtn.addEventListener('click', actions.travel);
-  travelBtn.addEventListener('click', () => {
-    card.hidden = true;
-    actions.travel();
+  find('path-btn').addEventListener('click', actions.travel);
+  find('path-later').addEventListener('click', () => {
+    path.hidden = true;
+    find('more-btn').focus();
   });
   closeBtn.addEventListener('click', closeCard);
   for (const b of lands.querySelectorAll<HTMLButtonElement>('button[data-land]')) {
     const id = b.dataset.land;
     if (id === 'meadow' || id === 'crystal' || id === 'dunes') {
-      b.addEventListener('click', () => actions.visit(id));
+      b.addEventListener('click', () => {
+        closeSheet();
+        actions.visit(id);
+      });
     }
   }
 
   return {
     meter(value) {
       const pct = Math.round(value * 100);
+      const text = value >= 1 ? 'In full bloom' : `${pct}% in bloom`;
       meter.setAttribute('aria-valuenow', String(pct));
-      meter.setAttribute('aria-valuetext', value >= 1 ? 'In full bloom' : `${pct}% in bloom`);
-      meterFill.style.transform = `scaleX(${value})`;
+      meter.setAttribute('aria-valuetext', text);
       meter.classList.toggle('full', value >= 1);
-      if (value >= 0.05) {
-        hint.hidden = true;
-      }
+      meterFill.setAttribute('stroke-dasharray', `${value * 100} 100`);
+      sheetBloom.textContent = text;
     },
-    land(id, name, revisit) {
+    land(id, name, reached) {
       landName.textContent = name;
-      lands.hidden = !revisit;
       for (const b of lands.querySelectorAll<HTMLButtonElement>('button[data-land]')) {
-        b.setAttribute('aria-pressed', String(b.dataset.land === id));
+        const here = b.dataset.land === id;
+        const open = reached.some((r) => r === b.dataset.land);
+        b.setAttribute('aria-pressed', String(here));
+        b.disabled = !open;
+        const label = b.textContent.trim();
+        if (open) {
+          b.removeAttribute('aria-label');
+        } else {
+          b.setAttribute('aria-label', `${label}, not reached yet`);
+        }
       }
     },
     seeds: showSeeds,
-    hint() {
-      hint.hidden = false;
+    hint(show) {
+      hint.hidden = !show;
     },
     bloomed(next) {
       if (next) {
-        openCard('Full bloom', `A path of light opens to ${next.name}.`);
-        travelBtn.textContent = `Travel to ${next.name}`;
-        travelBtn.hidden = false;
-        closeBtn.textContent = 'Later';
+        toast(`Full bloom: a path opens to ${next.name}`);
       } else {
         openCard('Full bloom', 'The whole garden glows. Stay as long as you like.');
       }
@@ -105,6 +118,7 @@ export function setupJourney(actions: JourneyActions): GameUi {
       openCard('Carry a seed', `Choose one seed from ${from} to grow wherever you go.`);
       closeBtn.textContent = 'Stay here';
       carryBox.hidden = false;
+      path.hidden = true;
       for (const t of choices) {
         const b = document.createElement('button');
         b.type = 'button';
@@ -136,8 +150,9 @@ export function setupJourney(actions: JourneyActions): GameUi {
       }, ARRIVAL_SECONDS * 1000);
     },
     path(next) {
-      pathBtn.hidden = !next;
-      pathBtn.textContent = next ? `Travel to ${next.name}` : '';
+      pathTo = next ? next.name : null;
+      pathLabel.textContent = next ? `Travel to ${next.name}` : 'Travel';
+      path.hidden = pathTo === null || settleCarry !== null;
     },
   };
 }

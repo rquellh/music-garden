@@ -1,4 +1,7 @@
-/** Taps and hovers on the island: a quick tap plants or selects, a drag looks around. */
+/**
+ * Taps and hovers on the island: a quick tap plants or selects, a drag looks around. A tap acts on release, so that a
+ * touch counts as the user's activation the browser asks for before it plays sound.
+ */
 import { Raycaster, Vector2 } from 'three';
 import type { Mesh, PerspectiveCamera, Vector3 } from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -17,6 +20,8 @@ export interface PointerOptions {
   select: (p: Plant) => void;
   deselect: () => void;
   plantAt: (x: number, z: number) => void;
+  /** Something over the island (the sheet) takes this press: it closes, and nothing is planted or picked. */
+  blocked: () => boolean;
 }
 
 interface Down {
@@ -59,6 +64,12 @@ export function setupPointer(o: PointerOptions): PointerState {
   }
 
   canvas.addEventListener('pointerdown', (e) => {
+    if (o.blocked()) {
+      // Nor does the island take the focus: it goes back to the More button as the sheet closes.
+      e.preventDefault();
+      down = null;
+      return;
+    }
     down = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, moved: false };
     lastInteract = performance.now();
     o.controls.autoRotate = false;

@@ -11,7 +11,7 @@ const overflow = (locator: Locator) =>
 test.describe('Layout on the phone', () => {
   test.skip(({ isMobile }) => !isMobile, 'These are the checks for a small screen.');
 
-  test('nothing scrolls sideways, the tray scrolls, and the panel folds away', async ({
+  test('nothing scrolls sideways, the seeds scroll past a pinned More, and the sheet fits', async ({
     sitePage,
   }) => {
     const gardenPage = new GardenPage(sitePage);
@@ -21,33 +21,39 @@ test.describe('Layout on the phone', () => {
       await gardenPage.remember(JOURNEYS.IN_CRYSTAL);
       await sitePage.goto(URLS.GARDEN);
       await gardenPage.waitForLoad();
-      await expect(gardenPage.begin).toBeInViewport({ ratio: 1 });
-      await gardenPage.begin.click();
-      await expect(journeyPage.landName).toHaveText('Crystal hollow');
     });
 
     await test.step('The page does not scroll sideways', async () => {
       expect(await overflow(gardenPage.document), 'sideways scroll on the page').toBe(0);
       await expect(journeyPage.meter).toBeInViewport({ ratio: 1 });
       await expect(gardenPage.tray).toBeInViewport({ ratio: 1 });
+      await expect(gardenPage.more).toBeInViewport({ ratio: 1 });
     });
 
-    await test.step('The tray scrolls to its last seed', async () => {
-      expect(await overflow(gardenPage.tray), 'the tray holds more than fits').toBeGreaterThan(0);
+    await test.step('The seeds scroll to the last one, and More stays put', async () => {
+      expect(await overflow(gardenPage.seeds), 'the tray holds more than fits').toBeGreaterThan(0);
       await expect(gardenPage.seed.bell).toBeInViewport({ ratio: 1 });
       await expect(gardenPage.seed.geode).not.toBeInViewport({ ratio: 1 });
       await gardenPage.seed.geode.scrollIntoViewIfNeeded();
       await expect(gardenPage.seed.geode).toBeInViewport({ ratio: 1 });
+      await expect(gardenPage.more).toBeInViewport({ ratio: 1 });
       expect(await overflow(gardenPage.document), 'sideways scroll after the tray scrolls').toBe(0);
     });
 
-    await test.step('The panel opens behind its Controls button, and fits', async () => {
-      await expect(gardenPage.panel).toBeHidden();
-      await gardenPage.panelToggle.click();
-      await expect(gardenPage.panel).toBeInViewport({ ratio: 1 });
+    await test.step('More opens the sheet from the bottom, and it fits', async () => {
+      await gardenPage.more.click();
+      await expect(gardenPage.sheet).toBeInViewport({ ratio: 1 });
       await expect(gardenPage.play).toBeInViewport({ ratio: 1 });
-      await expect(gardenPage.count).toBeInViewport({ ratio: 1 });
-      expect(await overflow(gardenPage.document), 'sideways scroll with the panel open').toBe(0);
+      await expect(gardenPage.clear).toBeInViewport({ ratio: 1 });
+      await expect(journeyPage.land.crystal).toHaveAttribute('aria-pressed', 'true');
+      expect(await overflow(gardenPage.document), 'sideways scroll with the sheet open').toBe(0);
+    });
+
+    await test.step('A tap outside closes it, and More has the focus again', async () => {
+      await gardenPage.scrim.click({ position: { x: 195, y: 120 } });
+      await expect(gardenPage.sheet).toBeHidden();
+      await expect(gardenPage.more).toBeFocused();
+      expect((await gardenPage.report()).plants, 'the tap that closed it planted').toEqual([]);
     });
   });
 });

@@ -5,44 +5,47 @@ import type { GardenReport } from '../../../src/report.ts';
 import type { PlantType } from '../../../src/types.ts';
 import { JOURNEY_KEY } from '../vars.ts';
 
-/** The garden: the cover, the island, the seed tray, the popover and the controls panel. */
+/** The garden: the island and its hint, the seed tray with its More button, the popover and the sheet of controls. */
 export class GardenPage {
   readonly page: Page;
   /** The page itself. */
   readonly document: Locator;
-  readonly cover: Locator;
-  readonly begin: Locator;
   /** The 3D view of the island. */
   readonly island: Locator;
+  /** "Tap the island to plant", until the first plant ever. */
   readonly hint: Locator;
   readonly toast: Locator;
   readonly tray: Locator;
+  /** The seeds' row in the tray, which scrolls on a narrow screen. */
+  readonly seeds: Locator;
   /** Each seed's button in the tray. */
   readonly seed: Record<PlantType, Locator>;
+  /** The More button at the tray's end, which opens the sheet. */
+  readonly more: Locator;
   readonly popover: Locator;
   readonly mute: Locator;
   readonly reseed: Locator;
   readonly remove: Locator;
-  /** The Controls button that opens the panel on a narrow screen. */
-  readonly panelToggle: Locator;
-  readonly panel: Locator;
+  readonly sheet: Locator;
+  /** The dimmed screen behind the sheet on a phone: a tap on it closes the sheet. */
+  readonly scrim: Locator;
+  readonly sheetClose: Locator;
   readonly play: Locator;
+  readonly undo: Locator;
   readonly tempo: Locator;
   readonly timeOfDay: Locator;
-  readonly volume: Locator;
-  readonly undo: Locator;
+  /** Mutes the whole garden. */
+  readonly muteSound: Locator;
   readonly clear: Locator;
-  readonly count: Locator;
 
   constructor(page: Page) {
     this.page = page;
     this.document = page.locator('html');
-    this.cover = page.getByTestId('cover');
-    this.begin = page.getByTestId('cover-begin');
     this.island = page.getByTestId('island');
     this.hint = page.getByTestId('hint');
     this.toast = page.getByTestId('toast');
     this.tray = page.getByTestId('tray');
+    this.seeds = page.getByTestId('tray-seeds');
     const seed = (type: PlantType) => page.getByTestId(`tray-${type}`);
     this.seed = {
       bell: seed('bell'),
@@ -55,19 +58,20 @@ export class GardenPage {
       cactus: seed('cactus'),
       lily: seed('lily'),
     };
+    this.more = page.getByTestId('more');
     this.popover = page.getByTestId('popover');
     this.mute = page.getByTestId('popover-mute');
     this.reseed = page.getByTestId('popover-reseed');
     this.remove = page.getByTestId('popover-remove');
-    this.panelToggle = page.getByTestId('panel-toggle');
-    this.panel = page.getByTestId('panel');
-    this.play = page.getByTestId('panel-play');
-    this.tempo = page.getByTestId('panel-tempo');
-    this.timeOfDay = page.getByTestId('panel-tod');
-    this.volume = page.getByTestId('panel-volume');
-    this.undo = page.getByTestId('panel-undo');
-    this.clear = page.getByTestId('panel-clear');
-    this.count = page.getByTestId('panel-count');
+    this.sheet = page.getByTestId('sheet');
+    this.scrim = page.getByTestId('sheet-scrim');
+    this.sheetClose = page.getByTestId('sheet-close');
+    this.play = page.getByTestId('sheet-play');
+    this.undo = page.getByTestId('sheet-undo');
+    this.tempo = page.getByTestId('sheet-tempo');
+    this.timeOfDay = page.getByTestId('sheet-tod');
+    this.muteSound = page.getByTestId('sheet-mute');
+    this.clear = page.getByTestId('sheet-clear');
   }
 
   /** Save a journey before the visit, as an earlier visit would have. Call before `goto`. */
@@ -80,13 +84,13 @@ export class GardenPage {
     );
   }
 
-  /** The scripts have run and the garden waits under its cover, bare. */
+  /** The scripts have run and the island waits, bare and silent, for the first tap. */
   async waitForLoad(): Promise<void> {
-    await expect(this.begin).toBeVisible();
+    await expect(this.tray).toBeVisible();
     await this.page.waitForFunction(() => typeof window.gardenReport === 'function');
     const report = await this.report();
-    expect(report.plants, 'the plants before beginning').toEqual([]);
-    expect(report.playing, 'the sound before beginning').toBe(false);
+    expect(report.plants, 'the plants before the first tap').toEqual([]);
+    expect(report.playing, 'the sound before the first tap').toBe(false);
   }
 
   report(): Promise<GardenReport> {

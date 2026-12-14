@@ -1,11 +1,12 @@
 // The journey: grown plants fill the bloom meter, a full bloom opens the path to the next land, travelling there
-// (carrying a seed from a land with seeds of its own), the land picker, and the tray offering each land's seeds.
+// (carrying a seed from a land with seeds of its own), the lands in the sheet, and the tray offering each land's seeds.
 import { describe, expect, it } from 'vitest';
 import { LANDS } from '../../src/land.ts';
 import { must } from '../../src/must.ts';
 import {
   mountBegun,
   mountPage,
+  openSheet,
   plantCount,
   plantFromKeyboard,
   savedJourney,
@@ -23,13 +24,14 @@ const GROWN = 31;
 const TRIP = 5;
 
 const meter = () => screen.getByRole('meter', { name: 'Bloom' });
+/** The land's name, at the head of the sheet. */
 const landName = () =>
-  screen.getByText(/^(Twilight meadow|Crystal hollow|Moon dunes)$/, { selector: 'p' });
+  screen.getByText(/^(Twilight meadow|Crystal hollow|Moon dunes)$/, { selector: '.sheet-head h2' });
 /** The card above the tray, named by its heading. */
 const card = (name: string) => screen.getByRole('region', { name });
 const noCard = () => screen.queryByRole('region', { name: /^(?!Garden controls)/ });
-const pathButton = (to: string) =>
-  screen.getByRole('button', { name: `Travel to ${to}`, description: '' });
+const pathButton = (to: string) => screen.getByRole('button', { name: `Travel to ${to}` });
+const travelButtons = () => screen.queryAllByRole('button', { name: /^Travel to/ });
 
 describe('the bloom meter', () => {
   it('starts empty in a new garden', async () => {
@@ -57,6 +59,7 @@ describe('the bloom meter', () => {
     for (const seed of MEADOW_SEEDS) {
       await plantFromKeyboard(user, seed);
     }
+    await openSheet(user);
     await user.click(screen.getByRole('button', { name: 'Pause' }));
 
     frames.advance(40);
@@ -72,7 +75,7 @@ describe('the bloom meter', () => {
 });
 
 describe('a full bloom', () => {
-  it('celebrates, and opens the path to the crystal hollow', async () => {
+  it('celebrates, and opens one path to the crystal hollow', async () => {
     const { user, frames, sound } = await mountBegun({ journey: { meters: { meadow: 0.999 } } });
     for (const seed of MEADOW_SEEDS) {
       await plantFromKeyboard(user, seed);
@@ -81,25 +84,24 @@ describe('a full bloom', () => {
     frames.advance(GROWN);
 
     expect(meter()).toHaveAttribute('aria-valuetext', 'In full bloom');
-    expect(card('Full bloom')).toBeVisible();
-    expect(
-      within(card('Full bloom')).getByText('A path of light opens to Crystal hollow.'),
-    ).toBeVisible();
-    expect(screen.getAllByRole('button', { name: 'Travel to Crystal hollow' })).toHaveLength(2);
+    expect(screen.getByText('Full bloom: a path opens to Crystal hollow')).toBeVisible();
+    expect(travelButtons()).toHaveLength(1);
+    expect(pathButton('Crystal hollow')).toBeVisible();
+    expect(noCard()).not.toBeInTheDocument();
     expect(sound.blooms).toBe(1);
     expect(savedJourney().meters.meadow).toBe(1);
   });
 
-  it('can be put off with Later, leaving the path open', async () => {
-    const { user, frames } = await mountBegun({ journey: { meters: { meadow: 0.999 } } });
-    for (const seed of MEADOW_SEEDS) {
-      await plantFromKeyboard(user, seed);
-    }
-    frames.advance(GROWN);
+  it('can be put off with Later, and the path shows again with the next plant', async () => {
+    const { user } = await mountBegun({ journey: { meters: { meadow: 1 } } });
 
     await user.click(screen.getByRole('button', { name: 'Later' }));
 
-    expect(noCard()).not.toBeInTheDocument();
+    expect(travelButtons()).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'More controls' })).toHaveFocus();
+
+    await plantFromKeyboard(user, 'Moss pad');
+
     expect(pathButton('Crystal hollow')).toBeVisible();
   });
 
@@ -124,7 +126,7 @@ describe('a full bloom', () => {
     frames.advance(GROWN);
 
     expect(within(card('Full bloom')).getByText(/^The whole garden glows/)).toBeVisible();
-    expect(screen.queryByRole('button', { name: /^Travel to/ })).not.toBeInTheDocument();
+    expect(travelButtons()).toHaveLength(0);
   });
 });
 
@@ -143,7 +145,7 @@ describe('travelling', () => {
     expect(meter()).toHaveAttribute('aria-valuenow', '0');
     expect(sound.lands.at(-1)?.scale).toEqual(scaleOf('crystal'));
     expect(traySeeds()).toEqual([...MEADOW_SEEDS, 'Glass chime', 'Geode hum']);
-    expect(screen.queryByRole('button', { name: /^Travel to/ })).not.toBeInTheDocument();
+    expect(travelButtons()).toHaveLength(0);
     expect(savedJourney()).toMatchObject({ current: 'crystal', reached: ['meadow', 'crystal'] });
   });
 
@@ -167,6 +169,7 @@ describe('travelling', () => {
     await user.click(pathButton('Moon dunes'));
 
     expect(card('Carry a seed')).toBeVisible();
+    expect(travelButtons()).toHaveLength(0);
     const choices = within(card('Carry a seed'))
       .getAllByRole('button')
       .map((b) => b.textContent);
@@ -197,14 +200,20 @@ describe('travelling', () => {
   });
 });
 
-describe('the land picker', () => {
-  it('is not offered until every land is reached', async () => {
-    await mountPage({ journey: { current: 'crystal', reached: ['meadow', 'crystal'] } });
+describe('the lands in the sheet', () => {
+  it('offers only the lands reached, and marks the one here', async () => {
+    const { user } = await mountPage({
+      journey: { current: 'crystal', reached: ['meadow', 'crystal'] },
+    });
 
-    expect(screen.queryByRole('button', { name: 'Meadow' })).not.toBeInTheDocument();
+    await openSheet(user);
+
+    expect(screen.getByRole('button', { name: 'Meadow' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Crystal' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Dunes, not reached yet' })).toBeDisabled();
   });
 
-  it('goes back to any land once all are reached, keeping its meter', async () => {
+  it('goes back to a land reached, keeping its meter, and closes', async () => {
     const { user, frames } = await mountBegun({
       journey: {
         current: 'dunes',
@@ -213,13 +222,16 @@ describe('the land picker', () => {
         meters: { meadow: 1, crystal: 1, dunes: 0.3 },
       },
     });
+    await openSheet(user);
     expect(screen.getByRole('button', { name: 'Dunes' })).toHaveAttribute('aria-pressed', 'true');
 
     await user.click(screen.getByRole('button', { name: 'Meadow' }));
     frames.advance(TRIP);
     await settle();
 
+    expect(screen.queryByRole('dialog', { name: 'Garden controls' })).not.toBeInTheDocument();
     expect(landName()).toHaveTextContent('Twilight meadow');
+    await openSheet(user);
     expect(screen.getByRole('button', { name: 'Meadow' })).toHaveAttribute('aria-pressed', 'true');
     expect(meter()).toHaveAttribute('aria-valuetext', 'In full bloom');
     expect(traySeeds()).toEqual([...MEADOW_SEEDS, 'Geode hum', 'Wind lily']);

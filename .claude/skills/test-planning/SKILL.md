@@ -30,20 +30,20 @@ compare screenshots in a test; drawing differs between machines.
 
 Test a behavior at the cheapest layer that gives confidence, and nowhere else.
 
-| Behavior                                                                                 | Owner       |
-| ---------------------------------------------------------------------------------------- | ----------- |
-| How fast the bloom meter fills; that it never drains; variety beats duplicates           | Unit        |
-| When two plants link in harmony, and how links fade                                      | Unit        |
-| Which seeds grow in a land, where a bloom leads, travel and carry rules                  | Unit        |
-| What is kept between visits, and what happens when storage is missing or broken          | Unit        |
-| A rule every land's scale or every plant type's phrase must keep                         | Unit        |
-| What the cover, tray, popover, panel, meter, path, journey card and land picker do       | Integration |
-| What the page asks of the sound (start, pause, tempo, volume, a land's scale, the bloom) | Integration |
-| The meter filling from grown plants, a full bloom, travelling and carrying, in the page  | Integration |
-| A whole visit: begin, plant by tapping the island, travel to the next land               | E2E         |
-| The 3D picture really starts, taps really land on the island, no console errors          | E2E         |
-| Layout on a phone: nothing scrolls sideways, the tray scrolls, the panel folds away      | E2E         |
-| How it looks and sounds                                                                  | By eye, ear |
+| Behavior                                                                                | Owner       |
+| --------------------------------------------------------------------------------------- | ----------- |
+| How fast the bloom meter fills; that it never drains; variety beats duplicates          | Unit        |
+| When two plants link in harmony, and how links fade                                     | Unit        |
+| Which seeds grow in a land, where a bloom leads, travel and carry rules                 | Unit        |
+| What is kept between visits, and what happens when storage is missing or broken         | Unit        |
+| A rule every land's scale or every plant type's phrase must keep                        | Unit        |
+| What the first tap, tray, popover, sheet, meter, path, journey card and lands do        | Integration |
+| What the page asks of the sound (start, pause, tempo, mute, a land's scale, the bloom)  | Integration |
+| The meter filling from grown plants, a full bloom, travelling and carrying, in the page | Integration |
+| A whole visit: the first tap plants and starts the sound, travel to the next land       | E2E         |
+| The 3D picture really starts, taps really land on the island, no console errors         | E2E         |
+| Layout on a phone: nothing scrolls sideways, the seeds scroll, the bottom sheet fits    | E2E         |
+| How it looks and sounds                                                                 | By eye, ear |
 
 Signs of overlap: an E2E test checking every control (integration owns it); a test that waits out half a minute of
 growth in Chrome (integration draws the frames in no time); one test per plant type or land (loop over all of them
@@ -84,5 +84,4 @@ Not testing:  [what, and why]
 
 ## Known bugs, held by tests
 
-- `tests/integration/begin.test.ts`, `it.fails('counts no plants, with nothing to undo or clear')`: the panel shows
-  index.html's "6 of 16 plants" on a bare island, and Undo and Clear are enabled, until the first plant.
+None at present.
