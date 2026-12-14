@@ -15,7 +15,7 @@ export interface Journey {
   carried: Array<PlantType>;
   /** Each land's bloom meter, 0 to 1. */
   meters: Partial<Record<LandId, number>>;
-  /** Whether the bloom hint has been shown. */
+  /** Whether a seed has ever been planted, so the hint to plant is done. */
   hinted: boolean;
 }
 

@@ -1,8 +1,10 @@
 /** Starting the sound on the first tap, and play, pause, tempo and volume after that. */
-import { getTransport, start } from 'tone';
+import { getTransport, setContext, start } from 'tone';
 import type { LandScale } from '../land.ts';
 import type { AudioGraph } from '../types.ts';
-import { bloom, initAudio, volToGain, wash } from './mixer.ts';
+import { plugEngine } from './engine.ts';
+import { bloom, initAudio, updateMix, volToGain, wash } from './mixer.ts';
+import { attachAudio, detachAudio } from './player.ts';
 import { setScale } from './scale.ts';
 
 /** What the sound needs from the garden. */
@@ -27,7 +29,15 @@ export interface Sound {
   bloom(): void;
 }
 
-export function createSound(garden: Listener): Sound {
+/**
+ * Makes the sound and plugs the plants' voices into the garden. `context`, when given, is an `AudioContext` already
+ * resumed inside a tap (see `lazy.ts`): Tone then uses it in place of its own, which nothing has unlocked.
+ */
+export function createSound(garden: Listener, context: AudioContext | null = null): Sound {
+  if (context) {
+    setContext(context, true);
+  }
+  plugEngine({ attach: attachAudio, detach: detachAudio, mix: updateMix });
   let started = false;
   /** A scale change waiting for the top of its reverb wash. */
   let pending: ReturnType<typeof setTimeout> | null = null;

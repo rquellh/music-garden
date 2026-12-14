@@ -11,9 +11,8 @@ import {
   mulberry32,
   reduced,
 } from '../math.ts';
-import { updateMix } from '../music/mixer.ts';
+import { engine } from '../music/engine.ts';
 import { genPhrase } from '../music/phrases.ts';
-import { attachAudio, detachAudio } from '../music/player.ts';
 import type { NoteHandler } from '../music/player.ts';
 import type { AudioGraph, Burst, Plant, PlantBody, PlantType } from '../types.ts';
 import { R, topHeight } from '../world/island.ts';
@@ -123,7 +122,7 @@ export class Garden {
         this.removePlant(oldest, true);
       }
     }
-    attachAudio(p, this.audio, this.noteVisual);
+    engine()?.attach(p, this.audio, this.noteVisual);
     this.updateMix();
     this.#o.onChange();
     return p;
@@ -138,7 +137,7 @@ export class Garden {
     this.plants.splice(i, 1);
     p.wilting = true;
     p.wiltT = 0;
-    detachAudio(p, 1.2);
+    engine()?.detach(p, 1.2);
     this.#dying.push(p);
     this.#o.onRemove(p);
     this.updateMix();
@@ -184,12 +183,12 @@ export class Garden {
   /** Gives every plant its voice, once the audio has started. */
   attachAll(): void {
     for (const p of this.plants) {
-      attachAudio(p, this.audio, this.noteVisual);
+      engine()?.attach(p, this.audio, this.noteVisual);
     }
   }
 
   updateMix(): void {
-    updateMix(this.audio, this.plants);
+    engine()?.mix(this.audio, this.plants);
   }
 
   setMuted(p: Plant, muted: boolean): void {

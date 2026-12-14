@@ -17,16 +17,22 @@ fill a bloom meter that opens the path to the next land.
   (progress, travel, carried seeds), `save.ts` (localStorage, key `music-garden:journey:v1`), `game.ts` (ties them together)
 - `src/music/`: `scale.ts` (the current land's scale and chords; `setScale`), `phrases.ts` (each plant's loop from its
   seed), `voices.ts` (a few synths a plant, reused), `mixer.ts` (shared reverb, delay, compressor, limiter, ducking, levels),
-  `player.ts` (plays phrases on the transport), `transport.ts` (start, play, tempo, volume, `setLand`, `bloom`)
-- `src/plants/`: `common.ts` (the shared plant shader and `PlantKind`), one file a type (`bell`, `moss`, `reed`, `drum`,
+  `player.ts` (plays phrases on the transport), `transport.ts` (start, play, tempo, volume, `setLand`, `bloom`),
+  `lazy.ts` (the stand-in sound `main.ts` uses: Tone is its own chunk, loaded after first paint, audio unlocked inside
+  the tap), `engine.ts` (lets `garden.ts` reach the voices without importing Tone)
+- `src/plants/`: `common.ts` (the shared plant shader and `PlantKind`; parts can set `sheen`, `translucency`, `flat`),
+  `leaf.ts` (curved, cupped strips for leaves, petals and blades), `prewarm.ts` (compiles every plant's shaders when
+  idle), one file a type (`bell`, `moss`, `reed`, `drum`,
   `vine`, and the land seeds `chime`, `geode`, `cactus`, `lily`), `kinds.ts`, `catalog.ts` (names, colours, the 16-plant
   limit), `garden.ts` (planting, growing, wilting, maturity)
-- `src/world/`: `stage.ts` (renderer, camera, controls, bloom), `sky.ts`, `lights.ts`, `island.ts` (with roots), `rocks.ts`,
+- `src/world/`: `stage.ts` (renderer, camera, controls, MSAA, bloom, vignette and grade), `quality.ts` (tiers and the
+  frame-time governor), `sky.ts`, `lights.ts`, `island.ts` (with roots), `rocks.ts`,
   `fireflies.ts` (fireflies and spark bursts), `rings.ts`, `timeOfDay.ts` (mixes the current land's palette),
   `land.ts` (`createLandLook`: recolours and set pieces a land), `bloomfx.ts` (celebration, path, travel, harmony threads),
   `tint.ts`, `shared.ts` (clock and fog uniforms)
-- `src/ui/`: `tray.ts`, `panel.ts`, `popover.ts`, `overlay.ts`, `toast.ts`, `journey.ts` (meter, path, land card and
-  picker), `pointer.ts` (tap to plant or select, drag to look)
+- `src/ui/`: `tray.ts` (icon-only seeds and the ⋯ button), `sheet.ts` (the ⋯ menu: play, undo, tempo, time of day, mute,
+  lands, clear), `popover.ts`, `toast.ts`, `journey.ts` (bloom arc, travel pill, land cards), `pointer.ts` (tap to plant
+  or select, drag to look)
 
 ## Rules
 
@@ -41,6 +47,8 @@ fill a bloom meter that opens the path to the next land.
 - Notes are scheduled at the `time` the transport passes in; visuals and harmony follow through `Tone.Draw` (`player.ts`).
 - The bloom meter never drains and there is no way to fail. Variety fills it faster than duplicates.
 - Every melodic note goes through `pentaMidi`, so all plants stay in the current land's scale.
+- Keep phones quick: nothing in the main chunk imports `tone` at runtime, and when idle the frame loop draws every other
+  frame. New look work should fit the quality tiers in `world/quality.ts`.
 
 ## Tests
 
@@ -53,6 +61,11 @@ GitHub Pages, published by `.github/workflows/publish.yml` on every push to `mai
 and Playwright.
 
 ## Look
+
+Controls: on screen only the seed tray with one ⋯ button and the bloom meter as a slim arc above it; everything else is
+in the ⋯ sheet. No title and no begin screen: the first tap that plants (or any control) starts the sound. One travel
+affordance only, the pill above the tray. UI colour is Moss, as custom properties at `:root` in `index.html`: green-black
+glass, mint accent `#8fe3b5`. No yellow, amber or peach in the UI; seed icons keep their plants' colours.
 
 Cosy, glowing night garden on a floating island; soft bloom; the r147 prototype's colours. To keep them on r160
 (`world/stage.ts`): colour management off, linear output (no sRGB encode), no tone mapping, 8-bit composer targets, light

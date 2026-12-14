@@ -1,6 +1,6 @@
 ---
 name: vitest-testing
-description: Expert at writing, debugging, and fixing Music garden's Vitest tests - integration tests that open the real page in jsdom (with only the picture, sound and clock replaced), and Node unit tests of the bloom meter, harmony, the journey between lands, saving, scales and phrases. Use when testing the cover, tray, planting, the popover, the panel, the meter or travel, adding a rule for every land or plant type, or fixing failing Vitest tests.
+description: Expert at writing, debugging, and fixing Music garden's Vitest tests - integration tests that open the real page in jsdom (with only the picture, sound and clock replaced), and Node unit tests of the bloom meter, harmony, the journey between lands, saving, scales and phrases. Use when testing the first tap, the tray, planting, the popover, the sheet, the meter or travel, adding a rule for every land or plant type, or fixing failing Vitest tests.
 allowed-tools: Read, Edit, Write, Glob, Grep, Bash(npx vitest*), Bash(npm test*), Bash(npm run test*)
 ---
 
@@ -55,25 +55,25 @@ Import `screen`, `within` and the type `UserEvent` from `mount.ts`, not from Tes
 (`vi.resetModules()` and a dynamic import). A module the test imports itself is therefore another copy: compare what
 the page hands an edge with `toEqual`, not `toBe`.
 
-| Helper                                        | What it does                                                                                                                                            |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `await mountPage({ journey, reducedMotion })` | Opens the page under its cover. `journey`: a saved journey (`Partial<Journey>`), merged over `{ current: 'meadow', reached: ['meadow'], hinted: true }` |
-| `await mountBegun(options)`                   | The same, then presses Tap to begin                                                                                                                     |
-| `await pressBegin(user)`                      | Presses Tap to begin and waits for the sound's answer                                                                                                   |
-| `await settle()`                              | Lets the page's promises run: after a trip's frames, before checking where it arrived                                                                   |
-| `await tapIsland(user, [x, y]?)`              | A quick click on the 3D view; `MIDDLE` (the default) is always on the island                                                                            |
-| `await plantFromKeyboard(user, 'Moss pad')`   | Focuses a seed and presses Enter: it is planted at once in an open spot                                                                                 |
-| `await slideTo(user, slider(/^Tempo/), 96)`   | Drags a slider's handle, which user-event cannot do                                                                                                     |
-| `traySeeds()`                                 | The seeds the tray offers, by name, in the tray's order                                                                                                 |
-| `plantCount()`                                | The panel's count, such as `'3 of 16 plants'`                                                                                                           |
-| `theIsland()`, `savedJourney()`               | The 3D view; the journey the next visit would find (the real `loadJourney`)                                                                             |
+| Helper                                        | What it does                                                                                                                                                        |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `await mountPage({ journey, reducedMotion })` | Opens the page, silent until the first tap. `journey`: a saved journey (`Partial<Journey>`), merged over `{ current: 'meadow', reached: ['meadow'], hinted: true }` |
+| `await mountBegun(options)`                   | The same, then starts the sound with a first tap on the chosen seed                                                                                                 |
+| `await startSound(user)`                      | Taps the chosen seed in the tray (a first tap) and waits for the sound's answer                                                                                     |
+| `await openSheet(user)`                       | Presses the tray's More button; returns the sheet (`dialog` named Garden controls)                                                                                  |
+| `await settle()`                              | Lets the page's promises run: after a trip's frames, before checking where it arrived                                                                               |
+| `await tapIsland(user, [x, y]?)`              | A quick click on the 3D view; `MIDDLE` (the default) is always on the island                                                                                        |
+| `await plantFromKeyboard(user, 'Moss pad')`   | Focuses a seed and presses Enter: it is planted at once in an open spot                                                                                             |
+| `await slideTo(user, slider(/^Tempo/), 96)`   | Drags a slider's handle, which user-event cannot do                                                                                                                 |
+| `traySeeds()`                                 | The seeds the tray offers, by name, in the tray's order                                                                                                             |
+| `plantCount()`                                | The plant count given to screen readers, such as `'3 of 16 plants'`                                                                                                 |
+| `theIsland()`, `savedJourney()`               | The 3D view; the journey the next visit would find (the real `loadJourney`)                                                                                         |
 
 Each mount returns `{ user, stage, sound, frames }`. Mount in each test, not in `beforeEach`. Nothing needs undoing:
 the setup file leaves the page and clears storage.
 
-The page has its real styles, so `toBeVisible()` knows about `hidden`, the cover fading (opacity 0), and the toast.
-Nothing is laid out and media queries do not apply: sizes, places, the folded panel and phone layouts belong to the
-E2E tests.
+The page has its real styles, so `toBeVisible()` knows about `hidden` and the toast. Nothing is laid out and media
+queries do not apply: sizes, places, the bottom sheet and phone layouts belong to the E2E tests.
 
 ## 4. The fakes
 
@@ -110,7 +110,7 @@ it('fills only once plants are grown', async () => {
 
 - The mount fakes only `setTimeout` and `clearTimeout`. Do not call `vi.useFakeTimers()` yourself.
 - Do not use `findBy*` or `waitFor`: they wait on the timers the mount has stopped. Everything answers at once,
-  except beginning (`pressBegin` waits) and the end of a trip (`frames.advance(TRIP)`, then `await settle()`).
+  except the sound starting (`startSound` waits; after a first tap on the island, `await settle()`) and the end of a trip (`frames.advance(TRIP)`, then `await settle()`).
 - Start near the moment: a saved meter of `0.999` and five kinds of grown plants fill it in under a second.
 
 ### The sound on its own
@@ -120,7 +120,8 @@ it('says so when the sound cannot start, and Play tries again', async () => {
   const { user, sound } = await mountPage();
   sound.broken = true;
 
-  await pressBegin(user);
+  await tapIsland(user);
+  await settle();
 
   expect(screen.getByText('Audio could not start')).toBeVisible();
   // ...
@@ -129,16 +130,17 @@ it('says so when the sound cannot start, and Play tries again', async () => {
 ## 5. Finding and using things
 
 ```ts
-screen.getByRole('button', { name: 'Tap to begin' }); // the cover
 screen.getByRole('navigation', { name: 'Seeds' }); // the tray; each seed is a button named for it
+screen.getByRole('button', { name: 'More controls' }); // opens the sheet: dialog 'Garden controls'
 screen.getByRole('button', { name: 'Glass chime' });
 screen.getByRole('dialog', { name: 'Bell flower' }); // the popover: Mute (or Unmute), Reseed, Remove
-screen.getByRole('button', { name: 'Pause' }); // or Play
-slider(/^Tempo/); // also /^Time of day/, /^Volume/
+screen.getByRole('button', { name: 'Pause' }); // or Play, in the sheet
+screen.getByRole('button', { name: 'Mute sound' }); // aria-pressed; the sheet's other buttons: Undo plant, Clear garden
+slider(/^Tempo/); // also /^Time of day/
 screen.getByRole('meter', { name: 'Bloom' }); // aria-valuenow 0..100, aria-valuetext '42% in bloom' or 'In full bloom'
 screen.getByRole('region', { name: 'Full bloom' }); // the journey card, named by its heading
-screen.getAllByRole('button', { name: 'Travel to Crystal hollow' }); // the path, and the card's button
-screen.getByRole('button', { name: 'Meadow' }); // the land picker, once every land is reached
+screen.getByRole('button', { name: 'Travel to Crystal hollow' }); // the path: the only way on (with Later)
+screen.getByRole('button', { name: 'Meadow' }); // a land in the sheet; one not reached is disabled
 screen.getByText('Too close to another plant'); // a toast
 ```
 
@@ -162,12 +164,12 @@ A drag is a pointer held down and moved more than 8 px; it only looks around.
 
 ### Gone, or only hidden
 
-Role queries leave out what is hidden; text queries do not. The cover only fades, so it is still found by role:
-check it with `toBeVisible()`. A closed card or popover is `hidden`, so `queryByRole` finds nothing:
+Role queries leave out what is hidden; text queries do not. A closed card, popover or sheet is `hidden`, so
+`queryByRole` finds nothing:
 
 ```ts
 expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-expect(screen.getByText('Mature plants of different kinds fill the bloom')).not.toBeVisible();
+expect(screen.getByText('Tap the island to plant')).not.toBeVisible();
 ```
 
 ## 6. The shape of a test

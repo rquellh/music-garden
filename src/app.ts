@@ -1,4 +1,7 @@
-/** The page: builds the world and the garden, wires the controls, starts the sound on the first tap, and runs the loop. */
+/**
+ * The page: builds the world and the garden, wires the controls, starts the sound on the first tap (on the island, the
+ * tray or the More button: the browser plays sound only after one), and runs the loop.
+ */
 import { Vector3 } from 'three';
 import { createGame } from './game/game.ts';
 import type { Game } from './game/game.ts';
@@ -7,20 +10,21 @@ import type { Listener, Sound } from './music/transport.ts';
 import { find } from './must.ts';
 import { MAX_PLANTS, TYPES } from './plants/catalog.ts';
 import { Garden } from './plants/garden.ts';
+import { prewarmWhenIdle } from './plants/prewarm.ts';
 import { gardenReport } from './report.ts';
 import type { Burst, Plant, PlantType } from './types.ts';
-import { setupJourney } from './ui/journey.ts';
-import { hideOverlay, setupOverlay } from './ui/overlay.ts';
-import {
-  closePanel,
-  panelValues,
-  setupPanel,
-  showCount,
-  showPlaying,
-  showTimeOfDay,
-} from './ui/panel.ts';
+import { setupJourney, showBloomColours } from './ui/journey.ts';
 import { setupPointer } from './ui/pointer.ts';
 import { closePopover, openPopover, placePopover, setupPopover, showMuted } from './ui/popover.ts';
+import {
+  closeSheet,
+  isSheetOpen,
+  setupSheet,
+  sheetValues,
+  showPlants,
+  showPlaying,
+  showTimeOfDay,
+} from './ui/sheet.ts';
 import { toast } from './ui/toast.ts';
 import { setupTray, showSeed } from './ui/tray.ts';
 import { createBloomFx } from './world/bloomfx.ts';
@@ -30,6 +34,7 @@ import type { Island } from './world/island.ts';
 import { createLandLook } from './world/land.ts';
 import { addLights } from './world/lights.ts';
 import type { Lights } from './world/lights.ts';
+import { createGovernor, startTier } from './world/quality.ts';
 import { addRings } from './world/rings.ts';
 import type { Rings } from './world/rings.ts';
 import { addRocks } from './world/rocks.ts';
@@ -104,17 +109,26 @@ interface Parts {
   selection: Selection;
 }
 
-/** Starts the sound, if it has not started, and hides the cover. */
-async function begin(sound: Sound): Promise<void> {
-  hideOverlay();
+/** The sound starting, while it does: a second tap meanwhile waits for the same start. */
+let beginning: Promise<void> | null = null;
+
+/**
+ * Starts the sound, if it has not started. Call it straight from the tap's own event, before anything is awaited, so
+ * that the browser counts the tap as the user's activation and lets the audio start.
+ */
+function begin(sound: Sound): Promise<void> {
   if (sound.started()) {
-    return;
+    return Promise.resolve();
   }
-  if (await sound.begin(panelValues.tempo(), panelValues.volume())) {
-    showPlaying(true);
-  } else {
-    toast('Audio could not start');
-  }
+  beginning ??= (async () => {
+    if (await sound.begin(sheetValues.tempo(), sheetValues.volume())) {
+      showPlaying(true);
+    } else {
+      toast('Audio could not start');
+    }
+    beginning = null;
+  })();
+  return beginning;
 }
 
 /** Planting where tapped, and choosing what grows here. */
@@ -125,7 +139,7 @@ interface Planting {
 }
 
 /** Seeds: choosing one, and planting it where tapped or, from the keyboard, somewhere open. */
-function setupPlanting({ world, garden, sound }: Parts): Planting {
+function setupPlanting({ world, garden, sound }: Parts, planted: () => void): Planting {
   let seedType: PlantType = 'bell';
   function setSeed(type: PlantType): void {
     seedType = type;
@@ -137,6 +151,9 @@ function setupPlanting({ world, garden, sound }: Parts): Planting {
       toast('Too close to another plant');
       return;
     }
+    if (!sound.started()) {
+      void begin(sound);
+    }
     garden.createPlant(seedType, x, z, (Math.random() * 1e9) | 0, 0);
     world.burst.spawn(
       new Vector3(x, topHeight(x, z) + 0.1, z),
@@ -145,12 +162,12 @@ function setupPlanting({ world, garden, sound }: Parts): Planting {
       0.9,
       0.5,
     );
-    if (fromKeyboard) {
+    if (garden.plants.length >= MAX_PLANTS) {
+      toast('The garden is full: each new seed replaces the oldest');
+    } else if (fromKeyboard) {
       toast(`${TYPES[seedType].name} planted`);
     }
-    if (!sound.started()) {
-      void begin(sound);
-    }
+    planted();
   }
   function plantRandom(): void {
     for (let k = 0; k < 60; k++) {
@@ -166,6 +183,9 @@ function setupPlanting({ world, garden, sound }: Parts): Planting {
     toast('No open spot left');
   }
   setupTray((type, fromKeyboard) => {
+    if (!sound.started()) {
+      void begin(sound);
+    }
     setSeed(type);
     if (fromKeyboard) {
       plantRandom();
@@ -194,7 +214,13 @@ function setupControls({ stage, world, garden, sound, selection }: Parts): void 
     },
     remove: (p) => garden.removePlant(p),
   });
-  setupPanel({
+  setupSheet({
+    opened: () => {
+      if (!sound.started()) {
+        void begin(sound);
+      }
+      selection.deselect();
+    },
     play: () => {
       if (sound.started()) {
         showPlaying(sound.togglePlay());
@@ -221,15 +247,9 @@ function setupControls({ stage, world, garden, sound, selection }: Parts): void 
       toast('Garden cleared');
     },
   });
-  setupOverlay(() => void begin(sound));
   window.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') {
-      return;
-    }
-    if (selection.plant) {
+    if (e.key === 'Escape' && !closeSheet()) {
       selection.deselect();
-    } else {
-      closePanel();
     }
   });
   window.addEventListener('resize', () => stage.resize());
@@ -248,7 +268,7 @@ function setupGame(
   });
   const game = createGame({
     garden,
-    tempo: panelValues.tempo,
+    tempo: sheetValues.tempo,
     sound,
     look: createLandLook(stage.scene, stage, world.lights, world.island),
     fx: {
@@ -283,7 +303,10 @@ function main(stage: Stage, createSound: Edges['createSound']): void {
   const garden = new Garden({
     scene: stage.scene,
     burst: world.burst,
-    onChange: () => showCount(garden.plants.length, MAX_PLANTS),
+    onChange: () => {
+      showPlants(garden.plants.length);
+      showBloomColours(garden.plants.filter((p) => !p.wilting).map((p) => p.type));
+    },
     onRemove: (p) => {
       if (selection.plant === p) {
         selection.deselect();
@@ -292,7 +315,7 @@ function main(stage: Stage, createSound: Edges['createSound']): void {
     onNote: (p) => game?.note(p),
   });
   const parts: Parts = { stage, world, garden, sound: createSound(garden), selection };
-  const planting = setupPlanting(parts);
+  const planting = setupPlanting(parts, () => game?.planted());
   setupControls(parts);
   const play = setupGame(parts, planting);
   game = play;
@@ -300,7 +323,7 @@ function main(stage: Stage, createSound: Edges['createSound']): void {
     gardenReport({
       garden,
       journey: () => play.journey(),
-      tempo: panelValues.tempo,
+      tempo: sheetValues.tempo,
       timeOfDay,
       threads: () => play.threads(),
     });
@@ -316,12 +339,46 @@ function main(stage: Stage, createSound: Edges['createSound']): void {
     select: (p) => selection.select(p),
     deselect: () => selection.deselect(),
     plantAt: planting.plantAt,
+    blocked: isSheetOpen,
   });
 
+  const governor = createGovernor(
+    startTier(window.devicePixelRatio || 1, window.matchMedia('(pointer: coarse)').matches),
+    (tier) => {
+      stage.setQuality(tier);
+      world.island.setGrassShare(tier.grass);
+    },
+  );
+  // Any pointer, wheel or key activity brings the full frame rate back at once.
+  let active = performance.now();
+  for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown'] as const) {
+    window.addEventListener(type, () => (active = performance.now()), { passive: true });
+  }
+  /** Nothing moves but the slow turn and sway: draw every other frame. */
+  const resting = (now: number): boolean =>
+    !garden.playing &&
+    !selection.plant &&
+    !isSheetOpen() &&
+    !pointer.isDown() &&
+    now - Math.max(active, pointer.lastInteract()) > 8000;
+
   let last = performance.now();
+  let skipped = false;
+  let shown = false;
   function frame(now: number): void {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    if (resting(now)) {
+      governor.pause();
+      if (!skipped) {
+        skipped = true;
+        return;
+      }
+    } else {
+      governor.frame(now);
+    }
+    // A frame skipped while resting still counts: up to two frames' time.
+    const dt = Math.min(skipped ? 0.1 : 0.05, Math.max(0, (now - last) / 1000));
+    skipped = false;
     last = now;
     TIME.value += dt;
     if (selection.plant) {
@@ -330,7 +387,7 @@ function main(stage: Stage, createSound: Edges['createSound']): void {
     } else if (!reduced && !pointer.isDown() && now - pointer.lastInteract() > 5000) {
       controls.autoRotate = true;
     }
-    controls.update();
+    controls.update(dt);
     garden.update(dt, now);
     play.update(dt, now);
     world.burst.update(dt, TIME.value);
@@ -344,10 +401,14 @@ function main(stage: Stage, createSound: Edges['createSound']): void {
       world.rings.selected.scale.setScalar(1 + Math.sin(TIME.value * 3) * 0.04);
     }
     stage.composer.render();
+    if (!shown) {
+      shown = true;
+      prewarmWhenIdle(stage.renderer, stage.scene, stage.camera);
+    }
   }
 
-  showTimeOfDay(applyTimeOfDay(panelValues.timeOfDay(), stage, world.lights));
-  showCount(garden.plants.length, MAX_PLANTS);
+  showTimeOfDay(applyTimeOfDay(sheetValues.timeOfDay(), stage, world.lights));
+  showPlants(garden.plants.length);
   stage.resize();
   showPlaying(false);
   requestAnimationFrame(frame);
@@ -364,6 +425,8 @@ export function startApp(edges: Edges): void {
   if (stage) {
     main(stage, edges.createSound);
   } else {
-    find('hint').textContent = 'WebGL is not available in this browser.';
+    const hint = find('hint');
+    hint.textContent = 'WebGL is not available in this browser.';
+    hint.hidden = false;
   }
 }

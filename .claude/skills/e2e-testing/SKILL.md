@@ -9,8 +9,8 @@ allowed-tools: Read, Edit, Write, Glob, Grep, Bash(npm run test:e2e*), Bash(npx 
 You are an expert Playwright test engineer for Music garden. You write, debug, run, and fix E2E tests following
 strict best practices.
 
-Music garden is a static site in TypeScript, built with Vite: a floating island drawn with three.js, a seed tray, a
-controls panel and a bloom meter, heard through Tone.js. Tests drive the installed Google Chrome, with its GPU (in
+Music garden is a static site in TypeScript, built with Vite: a floating island drawn with three.js, a seed tray with
+a More button that opens a sheet of controls, and a bloom meter, heard through Tone.js. Tests drive the installed Google Chrome, with its GPU (in
 software where there is none), in two projects: `desktop` (1280x800) and `phone` (Pixel 7). Almost everything is
 drawn or heard, so tests read it from the **state report**, `window.gardenReport()`, never from pixels.
 
@@ -28,18 +28,17 @@ Find elements by `data-testid`. The markup is in `index.html`. If one is missing
 
 Pattern: `{component}` or `{component}-{element}`.
 
-| Part             | Test ids                                                                                                                                                               |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The cover        | `cover`, `cover-begin`                                                                                                                                                 |
-| The view         | `island` (the canvas), `hint`, `toast`                                                                                                                                 |
-| The title        | `land-name`, `meter`, `meter-hint`, `path`                                                                                                                             |
-| The tray         | `tray`, `tray-{type}` (`bell`, `moss`, `reed`, `drum`, `vine`, `chime`, `geode`, `cactus`, `lily`)                                                                     |
-| The popover      | `popover`, `popover-mute`, `popover-reseed`, `popover-remove`                                                                                                          |
-| The panel        | `panel-toggle`, `panel`, `panel-play`, `panel-tempo`, `panel-tod`, `panel-volume`, `panel-undo`, `panel-clear`, `panel-count`, `lands`, `lands-{meadow,crystal,dunes}` |
-| The journey card | `journey`, `journey-carry` (its seed buttons are made by `src/ui/journey.ts`: find them by role inside it), `journey-travel`, `journey-close`                          |
+| Part             | Test ids                                                                                                                                                                                 |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The view         | `island` (the canvas), `hint` (Tap the island to plant), `toast`                                                                                                                         |
+| The meter        | `meter`, and the path above it: `path`, `path-travel`, `path-later`                                                                                                                      |
+| The tray         | `tray`, `tray-seeds` (the row that scrolls), `tray-{type}` (`bell`, `moss`, `reed`, `drum`, `vine`, `chime`, `geode`, `cactus`, `lily`), `more`                                          |
+| The popover      | `popover`, `popover-mute`, `popover-reseed`, `popover-remove`                                                                                                                            |
+| The sheet        | `sheet`, `sheet-scrim` (phone), `sheet-close`, `land-name`, `sheet-play`, `sheet-undo`, `sheet-tempo`, `sheet-tod`, `sheet-mute`, `lands`, `lands-{meadow,crystal,dunes}`, `sheet-clear` |
+| The journey card | `journey`, `journey-carry` (its seed buttons are made by `src/ui/journey.ts`: find them by role inside it), `journey-close`                                                              |
 
 ```html
-<button id="begin-btn" type="button" data-testid="cover-begin">Tap to begin</button>
+<button id="more-btn" data-testid="more" class="icon-btn" type="button" aria-label="More controls">
 ```
 
 ---
@@ -50,21 +49,21 @@ Page objects hold **locators, and methods of 4+ lines**. Tests call Playwright o
 
 | Page object   | Part                                                  | Methods                                                  |
 | ------------- | ----------------------------------------------------- | -------------------------------------------------------- |
-| `GardenPage`  | the page, the cover, the island, tray, popover, panel | `remember()`, `waitForLoad()`, `report()`, `tapIsland()` |
-| `JourneyPage` | land name, meter, path, journey card, land picker     | (locators only)                                          |
+| `GardenPage`  | the page, the island, hint, tray, popover, sheet      | `remember()`, `waitForLoad()`, `report()`, `tapIsland()` |
+| `JourneyPage` | land name, meter, path, journey card, lands, `travel` | (locators only)                                          |
 
 ```typescript
-/** The scripts have run and the garden waits under its cover, bare. */
+/** The scripts have run and the island waits, bare and silent, for the first tap. */
 async waitForLoad(): Promise<void> {
-  await expect(this.begin).toBeVisible();
+  await expect(this.tray).toBeVisible();
   await this.page.waitForFunction(() => typeof window.gardenReport === 'function');
   const report = await this.report();
-  expect(report.plants, 'the plants before beginning').toEqual([]);
-  expect(report.playing, 'the sound before beginning').toBe(false);
+  expect(report.plants, 'the plants before the first tap').toEqual([]);
+  expect(report.playing, 'the sound before the first tap').toBe(false);
 }
 ```
 
-- No wrappers for simple actions (`clickBegin()`), and no `goto()` methods.
+- No wrappers for simple actions (`openSheet()`), and no `goto()` methods.
 - `report()` is the one short method, because every spec needs it.
 - `tapIsland(across, down)` clicks the canvas that far from the middle of the view, as shares of its width and
   height. The middle is always on the island; keep within about 0.15 of it, so a phone's smaller island is hit too.
@@ -87,17 +86,17 @@ test('from a meadow in full bloom to the crystal hollow', async ({ sitePage }) =
   const gardenPage = new GardenPage(sitePage);
   const journeyPage = new JourneyPage(sitePage);
 
-  await test.step('Come back to a meadow in full bloom: the path is open', async () => {
+  await test.step('Come back to a meadow in full bloom: one path leads on', async () => {
     await gardenPage.remember(JOURNEYS.MEADOW_BLOOMED);
     await sitePage.goto(URLS.GARDEN);
     await gardenPage.waitForLoad();
-    await gardenPage.begin.click();
-    await expect(journeyPage.path).toHaveText('Travel to Crystal hollow');
+    await expect(journeyPage.pathTravel).toHaveText('Travel to Crystal hollow');
+    await expect(journeyPage.travel).toHaveCount(1);
   });
 
-  await test.step('Plant a seed, then follow the path', async () => {
+  await test.step('Plant a seed, which starts the sound, then follow the path', async () => {
     await gardenPage.tapIsland();
-    await journeyPage.path.click();
+    await journeyPage.pathTravel.click();
   });
 
   await test.step('Arrive in the crystal hollow: a bare island with seeds of its own', async () => {
@@ -133,13 +132,14 @@ await sitePage.goto(URLS.GARDEN);
 
 | Journey          | Where the garden starts                                                       |
 | ---------------- | ----------------------------------------------------------------------------- |
-| (none)           | A first visit: a bare meadow, empty meter, the bloom hint shown               |
+| (none)           | A first visit: a bare meadow, empty meter, the hint to plant shown            |
 | `MEADOW_BLOOMED` | The meadow in full bloom (meter 1), so the path to the crystal hollow is open |
 | `IN_CRYSTAL`     | Just arrived in the crystal hollow: seven seeds in the tray                   |
 
 A journey is a `Journey` from `src/game/save.ts`, kept under `music-garden:journey:v1`. Add one to `JOURNEYS` rather
 than adding an address to the page. `remember()` uses `addInitScript`, so it puts the journey back on every load of
-that page, reloads included. The test still clicks Tap to begin: the browser allows sound only after a click.
+that page, reloads included. There is no cover: the first tap on the island (or the tray, or More) starts the sound,
+as the browser allows sound only after one.
 
 Do not wait in Chrome for plants to grow (30 s) or a meter to fill: start from a saved meter instead. Filling the
 meter from grown plants is owned by the integration tests, which draw the frames in no time.
@@ -184,9 +184,9 @@ Each test gets 60 seconds and each assertion 10. A test that is long by design g
 ```
 tests/
 ├── e2e/
-│   ├── garden.test.ts         # A bare island, begin, plant by tapping, a plant's popover (both screens)
+│   ├── garden.test.ts         # A first visit: the first tap plants and starts the sound, the hint, a popover
 │   ├── journey.test.ts        # From a meadow in full bloom to the crystal hollow (both screens)
-│   ├── layout.test.ts         # Nothing scrolls sideways, the tray scrolls, the panel folds away (phone)
+│   ├── layout.test.ts         # Nothing scrolls sideways, the seeds scroll past More, the sheet fits (phone)
 │   ├── pages/                 # Page objects
 │   ├── fixtures.ts            # sitePage, allowedErrors
 │   └── vars.ts                # URLS, JOURNEYS

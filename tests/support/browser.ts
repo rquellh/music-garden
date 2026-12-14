@@ -31,7 +31,7 @@ export class FakeStage implements Stage {
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.target.set(0, -0.2, 0);
     this.controls.update();
-    this.renderer = { domElement: canvas, setClearColor() {} };
+    this.renderer = { domElement: canvas, setClearColor() {}, compile: () => new Set() };
     this.composer = {
       render: () => {
         this.scene.updateMatrixWorld();
@@ -40,6 +40,8 @@ export class FakeStage implements Stage {
       },
     };
   }
+
+  setQuality(): void {}
 
   resize(): void {
     this.camera.aspect = window.innerWidth / window.innerHeight;

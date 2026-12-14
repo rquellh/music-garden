@@ -65,11 +65,6 @@ export class Progress {
     this.save();
   }
 
-  /** Every land can be revisited once the last one is reached. */
-  canRevisit(): boolean {
-    return LANDS.every((l) => this.journey.reached.includes(l.id));
-  }
-
   save(): void {
     saveJourney(this.journey);
   }

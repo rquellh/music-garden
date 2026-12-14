@@ -1,62 +1,194 @@
-/** Moon cactus: a tall ribbed cactus with an arm or two, and glowing buds that open into flowers on its notes. */
-import { Group, LatheGeometry, Mesh, SphereGeometry, Vector2, Vector3 } from 'three';
+/** Moon cactus: a pale ribbed column with an arm or two, rows of spines, and glowing flowers that open on its notes. */
+import {
+  BufferGeometry,
+  Float32BufferAttribute,
+  LatheGeometry,
+  Mesh,
+  SphereGeometry,
+  Vector2,
+  Vector3,
+} from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Rng } from '../math.ts';
 import { clamp01, easeOutCubic } from '../math.ts';
 import { must } from '../must.ts';
 import { taperTube } from '../tube.ts';
-import type { PlantBody, PlantMat } from '../types.ts';
+import type { PlantBody } from '../types.ts';
 import type { PlantKind } from './common.ts';
 import { glowFrame, groundGlow, plantMat } from './common.ts';
 
 const RIBS = 8;
-const PETALS = 7;
+const PETALS = 8;
+const RIB_DEPTH = 0.22;
 
-/** Pushes a lathe's surface out along ribs. */
-function ribbed<T extends LatheGeometry>(g: T, depth: number): T {
+/** How far a rib pushes the surface out at angle `a` around the axis. */
+function rib(a: number): number {
+  return 1 + RIB_DEPTH * (Math.pow(Math.abs(Math.cos(a * (RIBS / 2))), 3) - 0.4);
+}
+
+/** Joins parts that share a material into one geometry, keeping only what the plant shader reads. */
+function merged(parts: Array<BufferGeometry>): BufferGeometry {
+  return must(
+    mergeGeometries(
+      parts.map((g) => {
+        const n = g.index ? g.toNonIndexed() : g;
+        n.deleteAttribute('uv');
+        return n;
+      }),
+    ),
+  );
+}
+
+/** Pushes a lathe (or dome) out along ribs around its own axis. */
+function ribbed<T extends BufferGeometry>(g: T): T {
   const pa = must(g.attributes.position);
   for (let k = 0; k < pa.count; k++) {
     const x = pa.getX(k);
     const z = pa.getZ(k);
-    const rib = 1 + depth * (Math.pow(Math.abs(Math.cos(Math.atan2(z, x) * (RIBS / 2))), 3) - 0.4);
-    pa.setXYZ(k, x * rib, pa.getY(k), z * rib);
+    const f = rib(Math.atan2(z, x));
+    pa.setXYZ(k, x * f, pa.getY(k), z * f);
   }
   g.computeVertexNormals();
   return g;
 }
 
-interface Bud {
+/** A spot where an areole sits on a rib's crest, facing out. */
+interface Crest {
   at: Vector3;
-  late: boolean;
+  out: Vector3;
 }
 
-const PETAL = { color: 0xd8_6a_a8, top: 0xff_e0_f0, emissive: 0xff_8f_c8, glow: 0.3 };
+/** Areoles with their little star of spines, as one geometry. */
+function spines(crests: Array<Crest>, rng: Rng): BufferGeometry {
+  const parts: Array<BufferGeometry> = [];
+  const pos: Array<number> = [];
+  const side = new Vector3();
+  const up = new Vector3(0, 1, 0);
+  for (const { at, out } of crests) {
+    parts.push(new SphereGeometry(0.014, 4, 2).scale(1, 1.3, 1).translate(at.x, at.y, at.z));
+    side.crossVectors(out, up).normalize();
+    for (let k = 0; k < 3; k++) {
+      const spread = (k - 1) * 0.6 + (rng() - 0.5) * 0.3;
+      const dir = out
+        .clone()
+        .addScaledVector(side, spread)
+        .addScaledVector(up, (k === 1 ? 0.35 : -0.15) + rng() * 0.2)
+        .normalize();
+      const tip = at.clone().addScaledVector(dir, 0.05 + rng() * 0.03);
+      // A sliver: one thin triangle, drawn from both sides.
+      const a = at.clone().addScaledVector(side, 0.004);
+      const b = at.clone().addScaledVector(side, -0.004);
+      pos.push(a.x, a.y, a.z, b.x, b.y, b.z, tip.x, tip.y, tip.z);
+    }
+  }
+  const slivers = new BufferGeometry();
+  slivers.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  slivers.computeVertexNormals();
+  parts.push(slivers);
+  return merged(parts);
+}
 
-/** A bud of petals; they open as the head's pulse rises. */
-function bud(p: PlantBody, { at, late }: Bud): void {
+/** Crests of a ribbed lathe: every rib's ridge, on every other row from `from` to `to`. */
+function latheCrests(g: BufferGeometry, rows: number, from: number, to: number): Array<Crest> {
+  const pa = must(g.attributes.position);
+  const na = must(g.attributes.normal);
+  const segs = pa.count / rows - 1;
+  const out: Array<Crest> = [];
+  for (let i = 0; i < segs; i += segs / RIBS) {
+    for (let j = from + ((i / (segs / RIBS)) % 2); j <= to; j += 2) {
+      const id = i * rows + j;
+      const n = new Vector3(na.getX(id), na.getY(id) * 0.3, na.getZ(id)).normalize();
+      out.push({ at: new Vector3(pa.getX(id), pa.getY(id), pa.getZ(id)), out: n });
+    }
+  }
+  return out;
+}
+
+/** An arm's merged geometry, the crests for its spines and where its flower sits. */
+interface Arm {
+  geo: BufferGeometry;
+  crests: Array<Crest>;
+  tip: Vector3;
+}
+
+/** An arm: a tube from the trunk, elbowing up, ribbed and domed at the tip. Returns its geometry, crests and tip. */
+function arm(pts: Array<Vector3>, radius: number): Arm {
+  const segs = 9;
+  const radial = RIBS * 2;
+  const end = 0.85;
+  const { geo, curve } = taperTube(pts, radius, segs, radial, end);
+  const pos = must(geo.attributes.position);
+  const c = new Vector3();
+  const v = new Vector3();
+  const crests: Array<Crest> = [];
+  for (let i = 0; i <= segs; i++) {
+    curve.getPointAt(i / segs, c);
+    for (let j = 0; j <= radial; j++) {
+      const id = i * (radial + 1) + j;
+      const f = rib((j / radial) * Math.PI * 2);
+      v.fromBufferAttribute(pos, id).sub(c).multiplyScalar(f).add(c);
+      pos.setXYZ(id, v.x, v.y, v.z);
+      if (j % 2 === 0 && j < radial && i >= 3 && i <= segs - 1 && (i + j / 2) % 2 === 0) {
+        crests.push({ at: v.clone(), out: v.clone().sub(c).normalize() });
+      }
+    }
+  }
+  geo.computeVertexNormals();
+  const tip = must(pts.at(-1));
+  const dome = ribbed(
+    new SphereGeometry(radius * end * 1.02, radial, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(
+      1,
+      0.8,
+      1,
+    ),
+  ).translate(tip.x, tip.y, tip.z);
+  return { geo: merged([geo, dome]), crests, tip: tip.clone().setY(tip.y + radius * end * 0.75) };
+}
+
+const PETAL = {
+  color: 0xc8_5a_a0,
+  top: 0xff_c4_e6,
+  emissive: 0xff_8f_cc,
+  glow: 0.16,
+  sheen: 0.3,
+  translucency: 1,
+};
+
+/** A flower of two whorls of petals in a cup; it opens (spreads flat) as its head's pulse rises. */
+function flower(p: PlantBody, at: Vector3, late: boolean, size: number, rng: Rng): void {
   const petalM = plantMat(p, { ...PETAL, late, off: at, swayMul: 0.4 });
   const heartM = plantMat(p, {
-    color: 0xff_f0_c8,
-    emissive: 0xff_d8_90,
+    color: 0xf0_ff_e8,
+    emissive: 0xd8_e8_a0,
     glow: 0.85,
     late,
     off: at,
     swayMul: 0.4,
   });
-  const flower = new Group();
-  flower.position.copy(at);
-  const petalG = new SphereGeometry(0.05, 8, 6).scale(0.8, 2.4, 0.35).translate(0, 0.1, 0);
-  const petals: Array<Mesh> = [];
-  for (let k = 0; k < PETALS; k++) {
-    const m = new Mesh(petalG, petalM.material);
-    m.rotation.order = 'YXZ';
-    m.rotation.y = (k / PETALS) * Math.PI * 2;
-    m.rotation.x = 0.15;
-    flower.add(m);
-    petals.push(m);
+  const petals: Array<BufferGeometry> = [];
+  const turn = rng() * Math.PI;
+  for (let w = 0; w < 2; w++) {
+    const ps = w === 0 ? 1 : 0.7;
+    const n = w === 0 ? PETALS : PETALS - 3;
+    for (let k = 0; k < n; k++) {
+      petals.push(
+        new SphereGeometry(0.05 * size * ps, 5, 3)
+          .scale(0.8, 2.3, 0.3)
+          .translate(0, 0.1 * size * ps, 0)
+          .rotateX(w === 0 ? 0.42 : 0.2)
+          .rotateY(((k + w * 0.5) / n) * Math.PI * 2 + turn),
+      );
+    }
   }
-  flower.add(new Mesh(new SphereGeometry(0.04, 10, 8).translate(0, 0.05, 0), heartM.material));
-  p.group.add(flower);
-  const mats: Array<PlantMat> = [petalM, heartM];
-  p.heads.push({ late, mats, meshes: petals, pulse: 0 });
+  const bloom = new Mesh(merged(petals), petalM.material);
+  bloom.position.copy(at);
+  const heart = new Mesh(
+    new SphereGeometry(0.035 * size, 6, 4).scale(1, 0.8, 1).translate(0, 0.035 * size, 0),
+    heartM.material,
+  );
+  bloom.add(heart);
+  p.group.add(bloom);
+  p.heads.push({ late, mats: [petalM, heartM], meshes: [bloom], pulse: 0 });
 }
 
 export const cactus: PlantKind = {
@@ -64,58 +196,80 @@ export const cactus: PlantKind = {
     const H = 1.35 + rng() * 0.45;
     p.U.uHeight.value = H + 0.2;
     p.U.uSway.value = 0.012;
-    const body = { color: 0x24_48_3c, top: 0x6f_a0_84, emissive: 0xa8_f0_d0, glow: 0.04 };
-    const trunkM = plantMat(p, { ...body, swayMul: 0.5 });
+    const body = {
+      color: 0x6c_9a_70,
+      top: 0xd4_ea_ae,
+      emissive: 0xd8_e8_a0,
+      glow: 0.08,
+      sheen: 0.55,
+      translucency: 0.1,
+    };
     const r = 0.16 + rng() * 0.03;
-    const profile = [
-      new Vector2(r * 1.05, 0),
-      new Vector2(r, H * 0.3),
-      new Vector2(r * 0.94, H * 0.75),
-      new Vector2(r * 0.8, H * 0.93),
-      new Vector2(r * 0.45, H * 0.99),
-      new Vector2(0.001, H),
-    ];
-    p.group.add(new Mesh(ribbed(new LatheGeometry(profile, 32), 0.22), trunkM.material));
-    const buds: Array<Bud> = [{ at: new Vector3(0, H - 0.02, 0), late: false }];
+    const rows = 11;
+    const side = rows - 5;
+    const profile: Array<Vector2> = [];
+    // Straight, slightly tapering sides with a flared foot, then a quarter circle for a soft round crown.
+    const shoulder = H - r * 0.75;
+    for (let j = 0; j <= side; j++) {
+      const t = j / side;
+      profile.push(new Vector2(r * (j === 0 ? 1.12 : 1.04 - t * 0.08), shoulder * t));
+    }
+    for (let k = 1; k < rows - side; k++) {
+      const th = (k / (rows - side - 1)) * (Math.PI / 2);
+      profile.push(
+        new Vector2(Math.max(0.001, r * 0.96 * Math.cos(th)), shoulder + r * 0.75 * Math.sin(th)),
+      );
+    }
+    const trunk = ribbed(new LatheGeometry(profile, RIBS * 4));
+    const crests: Record<'early' | 'late', Array<Crest>> = {
+      early: latheCrests(trunk, rows, 1, side + 1),
+      late: [],
+    };
+    const bodies: Record<'early' | 'late', Array<BufferGeometry>> = { early: [trunk], late: [] };
+    const tips: Array<{ at: Vector3; late: boolean }> = [];
     const a0 = rng() * Math.PI * 2;
     for (let i = 0; i < 2; i++) {
       const late = i === 1;
       const a = a0 + i * (2.4 + rng() * 0.8);
       const h0 = H * (0.3 + rng() * 0.2);
-      const out = 0.28 + rng() * 0.08;
-      const up = H * (0.25 + rng() * 0.2);
+      const out = 0.3 + rng() * 0.08;
+      const up = H * (0.22 + rng() * 0.18);
       const cx = Math.cos(a);
       const cz = Math.sin(a);
-      const pts = [
-        new Vector3(cx * r * 0.5, h0, cz * r * 0.5),
-        new Vector3(cx * out * 0.8, h0 + 0.02, cz * out * 0.8),
-        new Vector3(cx * out, h0 + 0.12, cz * out),
-        new Vector3(cx * out, h0 + up, cz * out),
-      ];
-      const armM = plantMat(p, { ...body, late, swayMul: 0.5 });
-      p.group.add(new Mesh(taperTube(pts, r * 0.58, 24, 10, 0.82).geo, armM.material));
-      const tipAt = new Vector3(cx * out, h0 + up, cz * out);
-      const capG = new SphereGeometry(r * 0.58 * 0.82, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
-      p.group.add(new Mesh(capG.translate(tipAt.x, tipAt.y, tipAt.z), armM.material));
-      buds.push({ at: tipAt.clone().setY(tipAt.y + 0.04), late });
+      const made = arm(
+        [
+          new Vector3(cx * r * 0.4, h0 - 0.04, cz * r * 0.4),
+          new Vector3(cx * out * 0.75, h0, cz * out * 0.75),
+          new Vector3(cx * out, h0 + 0.12, cz * out),
+          new Vector3(cx * out * 1.02, h0 + up, cz * out * 1.02),
+        ],
+        r * 0.6,
+      );
+      const key = late ? 'late' : 'early';
+      bodies[key].push(made.geo);
+      crests[key].push(...made.crests);
+      tips.push({ at: made.tip, late });
     }
-    const areoleM = plantMat(p, {
-      color: 0xf0_f0_e0,
-      emissive: 0xe8_ff_f0,
-      glow: 0.5,
-      swayMul: 0.5,
-    });
-    for (let k = 0; k < 14; k++) {
-      const a = (Math.floor(rng() * RIBS) / RIBS) * Math.PI * 2;
-      const y = H * (0.12 + rng() * 0.78);
-      const rr = r * 1.13;
-      const g = new SphereGeometry(0.012, 6, 4).translate(Math.cos(a) * rr, y, Math.sin(a) * rr);
-      p.group.add(new Mesh(g, areoleM.material));
+    for (const late of [false, true]) {
+      const key = late ? 'late' : 'early';
+      const bodyM = plantMat(p, { ...body, late, swayMul: 0.5 });
+      p.group.add(new Mesh(merged(bodies[key]), bodyM.material));
+      const spineM = plantMat(p, {
+        color: 0xf2_f0_dc,
+        emissive: 0xe8_ff_e8,
+        glow: 0.16,
+        late,
+        swayMul: 0.5,
+        sheen: 0.2,
+        translucency: 0.6,
+      });
+      p.group.add(new Mesh(spines(crests[key], rng), spineM.material));
     }
-    for (const b of buds) {
-      bud(p, b);
+    flower(p, new Vector3(0, H - 0.01, 0), false, 1.15, rng);
+    for (const t of tips) {
+      flower(p, t.at, t.late, 0.8, rng);
     }
-    groundGlow(p, 0xff_8f_c8, 0.6, 0.12);
+    groundGlow(p, 0xd8_e8_a0, 0.6, 0.14);
   },
 
   onNote(p, { idx, vel, dur, late, burst }) {
@@ -135,7 +289,7 @@ export const cactus: PlantKind = {
       h.pulse *= Math.exp(-dt * 0.7);
       const open = easeOutCubic(clamp01(h.pulse * 1.3));
       for (const m of h.meshes) {
-        m.rotation.x = 0.15 + open * 1.15;
+        m.scale.set(1 + open * 0.7, 1 - open * 0.4, 1 + open * 0.7);
       }
       for (const m of h.mats) {
         m.uPulse.value = h.pulse * 0.9 + twinkle;

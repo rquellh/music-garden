@@ -32,11 +32,11 @@ export interface GameParts {
 /** What the game shows; the page draws it. */
 export interface GameUi {
   meter(value: number): void;
-  /** The land's name, and whether the other lands can be chosen. */
-  land(id: LandId, name: string, revisit: boolean): void;
+  /** The land's name, and the lands reached (which can be chosen). */
+  land(id: LandId, name: string, reached: ReadonlyArray<LandId>): void;
   seeds(types: ReadonlyArray<PlantType>): void;
-  /** Shows the hint once; the game remembers that it has. */
-  hint(): void;
+  /** Shows or hides the hint to plant, which stays until the first plant ever. */
+  hint(show: boolean): void;
   /** The bloom is full: a message, and a way on if there is one. */
   bloomed(next: { name: string } | null): void;
   /** Asks which of these seeds to carry; resolves to the choice, or null if the trip is called off. */
@@ -51,6 +51,8 @@ export interface Game {
   update(dt: number, now: number): void;
   /** A plant played a note. */
   note(p: Plant): void;
+  /** A seed was planted: the hint is done for good, and a path put off with Later shows again. */
+  planted(): void;
   /** Sets off for the next land (from the path) or to a land already reached (from the picker). */
   travel(to?: LandId): Promise<void>;
   /** Whether the starting garden should be planted: only in the meadow. */
@@ -76,7 +78,7 @@ export function createGame(o: GameParts): Game {
     const l = land(j.current);
     o.look.apply(l.palette, l.id);
     o.sound.setLand(l.scale, fade);
-    o.ui.land(l.id, l.name, progress.canRevisit());
+    o.ui.land(l.id, l.name, j.reached);
     o.ui.seeds(seedsFor(l.id, j.carried));
     o.ui.meter(progress.meter);
     const next = progress.pathOpen();
@@ -95,16 +97,21 @@ export function createGame(o: GameParts): Game {
   }
 
   showLand(0);
-  if (!progress.journey.hinted) {
-    o.ui.hint();
-    progress.journey.hinted = true;
-    progress.save();
-  }
+  o.ui.hint(!progress.journey.hinted);
 
   return {
     inMeadow: () => progress.journey.current === 'meadow',
 
     journey: () => progress.journey,
+
+    planted() {
+      if (!progress.journey.hinted) {
+        progress.journey.hinted = true;
+        progress.save();
+        o.ui.hint(false);
+      }
+      o.ui.path(progress.pathOpen());
+    },
 
     note(p) {
       if (p.muted || p.wilting) {

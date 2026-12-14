@@ -1,95 +1,207 @@
-/** Wind lily: tall slender stems with nodding trumpets that sway on each note and breathe light on long ones. */
+/** Wind lily: tall stems over long strap leaves, each holding an open recurved lily that sways and breathes light. */
+import type { BufferGeometry } from 'three';
 import { LatheGeometry, Mesh, Quaternion, SphereGeometry, Vector2, Vector3 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { must } from '../must.ts';
 import { taperTube } from '../tube.ts';
 import type { PlantKind } from './common.ts';
 import { glowFrame, groundGlow, plantMat } from './common.ts';
+import { leafGeo } from './leaf.ts';
 
-/** A trumpet along +y, its mouth flaring toward -y. */
-const TRUMPET = [
-  [0.012, 0.02],
-  [0.03, -0.04],
-  [0.05, -0.14],
-  [0.09, -0.24],
-  [0.16, -0.31],
-  [0.18, -0.29],
-] as const;
+const GLOW = 0xff_e0_c0;
+const UP = new Vector3(0, 1, 0);
 
-const DOWN = new Vector3(0, -1, 0);
+/** Six petals around +y: three broad inner ones and three narrower outer ones, flaring and curling back. */
+function petalsGeo(): BufferGeometry {
+  const parts: Array<BufferGeometry> = [];
+  for (let k = 0; k < 6; k++) {
+    const inner = k % 2 === 0;
+    parts.push(
+      leafGeo({
+        len: inner ? 0.36 : 0.34,
+        width: inner ? 0.15 : 0.11,
+        rise: inner ? 1.2 : 1.1,
+        bend: inner ? 2.1 : 2.3,
+        cup: 0.4,
+        widest: 0.42,
+        segs: 6,
+        half: 2,
+      })
+        .translate(0.012, inner ? 0.004 : 0, 0)
+        .rotateY((k / 6) * Math.PI * 2),
+    );
+  }
+  return must(mergeGeometries(parts));
+}
+
+/** Six curved filaments with rocking anthers, and a longer style with a three-lobed stigma. */
+function stamensGeo(): BufferGeometry {
+  const parts: Array<BufferGeometry> = [];
+  for (let k = 0; k < 7; k++) {
+    const style = k === 6;
+    const a = (k / 6) * Math.PI * 2 + 0.5;
+    const c = style ? 0 : Math.cos(a);
+    const s = style ? 0 : Math.sin(a);
+    const h = style ? 0.32 : 0.27;
+    const tip = new Vector3(c * 0.08, h, s * 0.08);
+    parts.push(
+      taperTube(
+        [new Vector3(0, 0, 0), new Vector3(c * 0.025, h * 0.55, s * 0.025), tip],
+        style ? 0.007 : 0.005,
+        3,
+        3,
+        0.7,
+      ).geo,
+      style
+        ? new SphereGeometry(0.02, 6, 4).scale(1.2, 0.7, 1.2).translate(0, h, 0)
+        : new SphereGeometry(0.016, 5, 3)
+            .scale(1.9, 0.75, 0.75)
+            .rotateY(-a + Math.PI / 2)
+            .translate(tip.x, tip.y + 0.008, tip.z),
+    );
+  }
+  return must(mergeGeometries(parts));
+}
+
+/** A closed, pointed bud along +y. */
+function budGeo(): BufferGeometry {
+  return new LatheGeometry(
+    [
+      new Vector2(0.001, 0),
+      new Vector2(0.022, 0.03),
+      new Vector2(0.036, 0.1),
+      new Vector2(0.03, 0.16),
+      new Vector2(0.012, 0.2),
+      new Vector2(0.001, 0.22),
+    ],
+    7,
+  );
+}
 
 export const lily: PlantKind = {
   build(p, rng) {
     const H = 2.0 + rng() * 0.4;
     p.U.uHeight.value = H;
     p.U.uSway.value = 0.11;
-    const stem = { color: 0x2f_5a_4c, top: 0x9a_c8_b0, emissive: 0xc8_f0_ff, glow: 0.04 };
-    const leafM = plantMat(p, { ...stem, top: 0x6a_a0_80 });
+    const stem = { color: 0x24_4e_34, top: 0x8f_c0_96, emissive: GLOW, glow: 0.03 };
+    const leafM = plantMat(p, { ...stem, color: 0x2a_5a_3a, top: 0x7a_b8_80 });
+    const stemE = plantMat(p, stem);
+    const stemL = plantMat(p, { ...stem, late: true });
+    const leaves: Array<BufferGeometry> = [];
+    const early: Array<BufferGeometry> = [];
+    const later: Array<BufferGeometry> = [];
     const a0 = rng() * Math.PI * 2;
-    for (let k = 0; k < 4; k++) {
-      const a = a0 + k * 1.6 + rng() * 0.4;
-      const len = 0.45 + rng() * 0.3;
-      const g = new SphereGeometry(0.5, 8, 6)
-        .scale(0.06, len, 0.015)
-        .translate(0, len * 0.45, 0)
-        .rotateZ(0.35 + rng() * 0.3)
-        .rotateY(-a);
-      p.group.add(new Mesh(g, leafM.material));
+    // Long strap leaves fanning from the base, arching over at their tips.
+    for (let k = 0; k < 7; k++) {
+      const a = a0 + k * 0.9 + rng() * 0.4;
+      leaves.push(
+        leafGeo({
+          len: 0.65 + rng() * 0.45,
+          width: 0.075 + rng() * 0.02,
+          rise: 1.05 + rng() * 0.35,
+          bend: 1.3 + rng() * 0.8,
+          cup: 0.3,
+          widest: 0.25,
+          base: 0.6,
+          side: (rng() - 0.5) * 0.3,
+          segs: 10,
+        })
+          .rotateY(-a)
+          .translate(Math.cos(a) * 0.03, 0, Math.sin(a) * 0.03),
+      );
     }
+    const petals = petalsGeo();
+    const stamens = stamensGeo();
+    const bud = budGeo();
+    const at = new Vector3();
     const n = 3;
     for (let i = 0; i < n; i++) {
       const late = i === 2;
+      const parts = late ? later : early;
       const a = a0 + 0.8 + i * 2.1 + rng() * 0.5;
-      const h = H * (i === 0 ? 1 : 0.78 + rng() * 0.14);
-      const lean = 0.18 + rng() * 0.22;
+      const h = H * (i === 0 ? 0.92 : 0.7 + rng() * 0.14);
+      const lean = 0.18 + rng() * 0.2;
       const cx = Math.cos(a);
       const cz = Math.sin(a);
-      const top = new Vector3(cx * lean, h, cz * lean);
+      const facing = new Vector3(cx * 0.9, 0.45, cz * 0.9).normalize();
+      const off = new Vector3(cx * lean, h, cz * lean);
       const pts = [
         new Vector3(cx * 0.03, 0, cz * 0.03),
-        new Vector3(cx * lean * 0.15, h * 0.45, cz * lean * 0.15),
-        new Vector3(cx * lean * 0.6, h * 0.85, cz * lean * 0.6),
-        top,
-        new Vector3(cx * (lean + 0.1), h - 0.06, cz * (lean + 0.1)),
+        new Vector3(cx * lean * 0.1, h * 0.45, cz * lean * 0.1),
+        new Vector3(cx * lean * 0.5, h * 0.86, cz * lean * 0.5),
+        off.clone().addScaledVector(facing, -0.06),
+        off,
       ];
-      const stemM = plantMat(p, { ...stem, late });
-      p.group.add(new Mesh(taperTube(pts, 0.02, 28, 5, 0.6).geo, stemM.material));
-      const off = new Vector3(cx * (lean + 0.12), h - 0.08, cz * (lean + 0.12));
-      const facing = new Vector3(cx * 0.85, -0.55, cz * 0.85).normalize();
-      const q = new Quaternion().setFromUnitVectors(DOWN, facing);
-      const trumpetM = plantMat(p, {
-        color: 0x5a_6a_88,
-        top: 0xb0_b8_d4,
-        emissive: 0xc0_d4_ff,
-        glow: 0.14,
+      const { geo, curve } = taperTube(pts, 0.022, 20, 5, 0.55);
+      parts.push(geo);
+      // Narrow leaves scattered up the stem.
+      for (let k = 0; k < 3; k++) {
+        const t = 0.25 + k * 0.17 + rng() * 0.05;
+        curve.getPointAt(t, at);
+        const la = a + k * 2.3 + rng();
+        parts.push(
+          leafGeo({ len: 0.2 - k * 0.03, width: 0.045, rise: 0.75, bend: 0.8, cup: 0.3, segs: 5 })
+            .rotateY(-la)
+            .translate(at.x, at.y, at.z),
+        );
+      }
+      // A closed bud on its own stalk, on the two taller stems.
+      if (!late) {
+        curve.getPointAt(0.78, at);
+        const ba = a + (i === 0 ? 1.3 : -1.3);
+        const tip = new Vector3(at.x + Math.cos(ba) * 0.13, at.y + 0.1, at.z + Math.sin(ba) * 0.13);
+        const dir = new Vector3(Math.cos(ba) * 0.5, 1, Math.sin(ba) * 0.5).normalize();
+        parts.push(
+          taperTube(
+            [
+              at.clone(),
+              new Vector3(at.x + Math.cos(ba) * 0.1, at.y + 0.04, at.z + Math.sin(ba) * 0.1),
+              tip,
+            ],
+            0.011,
+            6,
+            3,
+            0.8,
+          ).geo,
+          bud
+            .clone()
+            .applyQuaternion(new Quaternion().setFromUnitVectors(UP, dir))
+            .translate(tip.x, tip.y, tip.z),
+        );
+      }
+      const q = new Quaternion().setFromUnitVectors(UP, facing);
+      const petalM = plantMat(p, {
+        color: 0xa8_88_78,
+        top: 0xe8_d2_c4,
+        emissive: GLOW,
+        glow: 0.07,
+        sheen: 0.6,
+        translucency: 1,
         late,
         off,
       });
-      const trumpet = new Mesh(
-        new LatheGeometry(
-          TRUMPET.map(([x, y]) => new Vector2(x, y)),
-          18,
-        ),
-        trumpetM.material,
-      );
-      trumpet.position.copy(off);
-      trumpet.quaternion.copy(q);
       const stamenM = plantMat(p, {
-        color: 0xff_ec_b8,
-        emissive: 0xff_d8_8a,
-        glow: 0.9,
+        color: 0xff_c8_a0,
+        emissive: 0xff_c0_98,
+        glow: 0.7,
         late,
         off,
       });
-      const stamen = new Mesh(
-        new SphereGeometry(0.03, 8, 6).scale(1, 1.8, 1).translate(0, -0.12, 0),
-        stamenM.material,
-      );
-      stamen.position.copy(off);
-      stamen.quaternion.copy(q);
-      p.group.add(trumpet, stamen);
-      p.heads.push({ late, mats: [trumpetM, stamenM], meshes: [trumpet, stamen], pulse: 0 });
+      const flower = new Mesh(petals, petalM.material);
+      const stamen = new Mesh(stamens, stamenM.material);
+      for (const m of [flower, stamen]) {
+        m.position.copy(off);
+        m.quaternion.copy(q);
+      }
+      p.group.add(flower, stamen);
+      p.heads.push({ late, mats: [petalM, stamenM], meshes: [flower, stamen], pulse: 0 });
     }
-    groundGlow(p, 0xd0_e0_ff, 0.6, 0.12);
+    p.group.add(
+      new Mesh(must(mergeGeometries(leaves)), leafM.material),
+      new Mesh(must(mergeGeometries(early)), stemE.material),
+      new Mesh(must(mergeGeometries(later)), stemL.material),
+    );
+    groundGlow(p, GLOW, 0.65, 0.14);
   },
 
   onNote(p, { idx, vel, dur, late }) {

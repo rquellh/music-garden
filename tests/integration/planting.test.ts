@@ -97,18 +97,44 @@ describe('planting from the keyboard', () => {
     }
 
     expect(plantCount()).toBe('16 of 16 plants');
+    expect(screen.getByText('The garden is full: each new seed replaces the oldest')).toBeVisible();
+  });
+
+  it('says nothing of the limit before the garden is full', async () => {
+    const { user } = await mountBegun();
+
+    for (let i = 0; i < 15; i++) {
+      await plantFromKeyboard(user, 'Firefly vine');
+    }
+
+    expect(screen.getByText('Firefly vine planted')).toBeVisible();
   });
 });
 
 describe('planting before the sound has started', () => {
-  it('starts the sound with the first plant from the keyboard, and lifts the cover', async () => {
+  it('starts the sound with the first plant from the keyboard', async () => {
     const { user, sound } = await mountPage();
 
     await plantFromKeyboard(user, 'Bell flower');
     await settle();
 
     expect(sound.status).toBe('playing');
-    expect(screen.getByRole('button', { name: 'Tap to begin' })).not.toBeVisible();
     expect(plantCount()).toBe('1 of 16 plants');
+  });
+});
+
+const arcColours = (): Array<string | null> =>
+  [...document.querySelectorAll('#bloom-gradient stop')].map((s) => s.getAttribute('stop-color'));
+
+describe('the bloom arc', () => {
+  it('is plain mint on a bare island, and takes on the colour of each kind planted', async () => {
+    const { user } = await mountBegun();
+    expect(arcColours()).toEqual(['#8fe3b5']);
+
+    await plantFromKeyboard(user, 'Bell flower');
+    await plantFromKeyboard(user, 'Moss pad');
+    await plantFromKeyboard(user, 'Bell flower');
+
+    expect(arcColours()).toEqual(['#8fe3b5', '#ffc46b', '#6ff0bf']);
   });
 });

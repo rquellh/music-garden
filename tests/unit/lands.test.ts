@@ -99,13 +99,6 @@ describe('travelling', () => {
 
     expect(loadJourney()).toMatchObject({ current: 'crystal', reached: ['meadow', 'crystal'] });
   });
-
-  it('lets every land be revisited once the last is reached', () => {
-    expect(new Progress(journey({ reached: ['meadow', 'crystal'] })).canRevisit()).toBe(false);
-    expect(new Progress(journey({ reached: ['meadow', 'crystal', 'dunes'] })).canRevisit()).toBe(
-      true,
-    );
-  });
 });
 
 describe('carrying a seed', () => {
