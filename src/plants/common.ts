@@ -53,21 +53,49 @@ const PLANT_VS = `
 
 const PLANT_FS = `
   uniform vec3 uColor, uColorTop, uEmissive;
-  uniform float uGlow, uPulse, uGrow, uDim, uWilt;
+  uniform float uGlow, uPulse, uGrow, uDim, uWilt, uSheen, uTrans, uFlat;
   varying float vH;
   varying vec3 vN;
   varying vec3 vW;
   #include <fog_pars_fragment>
+  // The garden's light: a soft key from up and behind, a cool sky above and a faint warm bounce from the ground.
+  const vec3 KEY_DIR = vec3(-0.3491, 0.8479, -0.399);
+  const vec3 SKY = vec3(0.62, 0.78, 0.98);
+  const vec3 BOUNCE = vec3(0.95, 0.74, 0.6);
+  const vec3 SPEC = vec3(0.86, 0.94, 1.0);
   void main() {
     float lim = uGrow * 1.03;
     if (uGrow < 0.999 && vH > lim) discard;
-    vec3 n = normalize(vN);
-    if (!gl_FrontFacing) n = -n;
+    vec3 n;
+    if (uFlat > 0.5) {
+      // Facets: the face normal from screen derivatives, which always faces the camera.
+      n = normalize(cross(dFdx(vW), dFdy(vW)));
+    } else {
+      n = normalize(vN);
+      if (!gl_FrontFacing) n = -n;
+    }
     vec3 v = normalize(cameraPosition - vW);
-    float diff = max(dot(n, normalize(vec3(-0.35, 0.85, -0.4))), 0.0);
-    float rim = pow(1.0 - max(dot(n, v), 0.0), 2.4);
+    float nl = dot(n, KEY_DIR);
+    float nv = max(dot(n, v), 0.0);
     vec3 base = mix(uColor, uColorTop, clamp(vH, 0.0, 1.0));
-    vec3 col = base * (0.3 + 0.7 * diff) + uEmissive * (uGlow + uPulse * 1.7) + rim * uEmissive * (0.35 + uPulse);
+    // Wrapped key and a sky-to-ground fill, about as bright overall as plain Lambert plus ambient.
+    float wrap = max((nl + 0.5) / 1.5, 0.0);
+    float up = n.y * 0.5 + 0.5;
+    vec3 fill = mix(BOUNCE * 0.26, SKY * 0.3, up);
+    vec3 col = base * (fill + 0.64 * wrap);
+    // Light through thin leaves and petals, strongest when looking towards the key.
+    float back = max(-nl, 0.0);
+    float toward = dot(-v, KEY_DIR) * 0.5 + 0.5;
+    float through = (back * 0.35 + back * toward * toward * 0.9) * uTrans;
+    col += (uColorTop * 0.6 + uEmissive * 0.4) * through * 0.55;
+    // Gentle sheen: a broad highlight, tighter on facets.
+    vec3 hv = normalize(KEY_DIR + v);
+    float spec = pow(max(dot(n, hv), 0.0), mix(22.0, 56.0, uFlat)) * step(0.0, nl);
+    col += SPEC * spec * uSheen * 0.28;
+    // Rim in the plant's own glow colour, kept below the bloom threshold unless it pulses.
+    float rim = pow(1.0 - nv, 3.0);
+    col += rim * (uEmissive * (0.32 + uPulse) + SKY * 0.05);
+    col += uEmissive * (uGlow + uPulse * 1.7);
     float tip = (uGrow < 0.999) ? smoothstep(lim - 0.08, lim, vH) : 0.0;
     col += uEmissive * tip * 1.4;
     float g = dot(col, vec3(0.3, 0.5, 0.2));
@@ -88,6 +116,12 @@ export interface MatOptions {
   /** Where this part sits, so that it sways with the stem below it. */
   off?: Vector3;
   swayMul?: number;
+  /** Strength of the soft key-light highlight: 0 matte, 0.35 (default) leaves and stems, about 1 waxy or glassy. */
+  sheen?: number;
+  /** How much key light shines through from behind: 0 solid, 0.5 (default) leaves, about 1 thin petals. */
+  translucency?: number;
+  /** Faceted shading from face normals (crystals, cut stone), with a tighter highlight; default false. */
+  flat?: boolean;
 }
 
 /** A material for one part of plant `p`, sharing its uniforms; it is added to `p.mats`. */
@@ -109,6 +143,9 @@ export function plantMat(p: PlantBody, o: MatOptions): PlantMat {
       uColor: { value: new Color(o.color) },
       uColorTop: { value: new Color(o.top ?? o.color) },
       uEmissive: { value: new Color(o.emissive) },
+      uSheen: { value: o.sheen ?? 0.35 },
+      uTrans: { value: o.translucency ?? 0.5 },
+      uFlat: { value: o.flat === true ? 1 : 0 },
       uGlow,
       uPulse,
       ...FOGU,

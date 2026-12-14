@@ -18,7 +18,8 @@ fill a bloom meter that opens the path to the next land.
 - `src/music/`: `scale.ts` (the current land's scale and chords; `setScale`), `phrases.ts` (each plant's loop from its
   seed), `voices.ts` (a few synths a plant, reused), `mixer.ts` (shared reverb, delay, compressor, limiter, ducking, levels),
   `player.ts` (plays phrases on the transport), `transport.ts` (start, play, tempo, volume, `setLand`, `bloom`)
-- `src/plants/`: `common.ts` (the shared plant shader and `PlantKind`), one file a type (`bell`, `moss`, `reed`, `drum`,
+- `src/plants/`: `common.ts` (the shared plant shader and `PlantKind`; parts can set `sheen`, `translucency`, `flat`),
+  `leaf.ts` (curved, cupped strips for leaves, petals and blades), one file a type (`bell`, `moss`, `reed`, `drum`,
   `vine`, and the land seeds `chime`, `geode`, `cactus`, `lily`), `kinds.ts`, `catalog.ts` (names, colours, the 16-plant
   limit), `garden.ts` (planting, growing, wilting, maturity)
 - `src/world/`: `stage.ts` (renderer, camera, controls, bloom), `sky.ts`, `lights.ts`, `island.ts` (with roots), `rocks.ts`,

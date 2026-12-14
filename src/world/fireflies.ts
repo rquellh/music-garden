@@ -41,7 +41,8 @@ export const pollenColor: Uniform<Color> = { value: new Color(0xff_e8_b8) };
 export const pollenAmount: Uniform<number> = { value: 1 };
 
 export function addFireflies(scene: Scene, pointScale: Uniform<number>, dpr: number): void {
-  const N = 170;
+  // A few, not a swarm: they should read as a quiet accent around the island.
+  const N = 44;
   const pos = new Float32Array(N * 3);
   const ph = new Float32Array(N);
   const sz = new Float32Array(N);
@@ -53,7 +54,7 @@ export function addFireflies(scene: Scene, pointScale: Uniform<number>, dpr: num
     pos[i * 3 + 1] = -3 + rng() * 8;
     pos[i * 3 + 2] = Math.sin(a) * r;
     ph[i] = rng();
-    sz[i] = 0.06 + rng() * 0.09;
+    sz[i] = 0.045 + rng() * 0.06;
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(pos, 3));
@@ -67,7 +68,7 @@ export function addFireflies(scene: Scene, pointScale: Uniform<number>, dpr: num
       uBright: fireflyBright,
       uMotion: { value: reduced ? 0.25 : 1 },
       uColor: fireflyColor,
-      uMaxPx: { value: 14 * dpr },
+      uMaxPx: { value: 8 * dpr },
     },
     transparent: true,
     depthWrite: false,
@@ -84,7 +85,7 @@ export function addFireflies(scene: Scene, pointScale: Uniform<number>, dpr: num
         p.z += cos(t * 0.27 + aPhase * 9.0) * 0.7;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_PointSize = min(aSize * uScale / -mv.z, uMaxPx);
-        vA = (0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTime * (0.8 + aPhase) + aPhase * 40.0), 3.0)) * uBright;
+        vA = (0.12 + 0.88 * pow(0.5 + 0.5 * sin(uTime * (0.8 + aPhase) + aPhase * 40.0), 4.0)) * uBright * 0.8;
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `
@@ -100,7 +101,7 @@ export function addFireflies(scene: Scene, pointScale: Uniform<number>, dpr: num
 
 /** Specks of pollen and tiny petals drifting up over the island and fading. Moves on the shared clock alone. */
 function makePollen(pointScale: Uniform<number>, dpr: number): Points {
-  const N = 120;
+  const N = 60;
   const pos = new Float32Array(N * 3);
   const ph = new Float32Array(N);
   const sz = new Float32Array(N);
