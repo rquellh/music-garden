@@ -324,7 +324,10 @@ function main(stage: Stage, createSound: Edges['createSound']): void {
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
     TIME.value += dt;
-    if (!reduced && !pointer.isDown() && now - pointer.lastInteract() > 5000) {
+    if (selection.plant) {
+      // Hold the view still so the popover's buttons stay where they are.
+      controls.autoRotate = false;
+    } else if (!reduced && !pointer.isDown() && now - pointer.lastInteract() > 5000) {
       controls.autoRotate = true;
     }
     controls.update();
