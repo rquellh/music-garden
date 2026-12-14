@@ -123,10 +123,10 @@ describe('planting before the sound has started', () => {
   });
 });
 
-describe('the bloom arc', () => {
-  const arcColours = (): Array<string | null> =>
-    [...document.querySelectorAll('#bloom-gradient stop')].map((s) => s.getAttribute('stop-color'));
+const arcColours = (): Array<string | null> =>
+  [...document.querySelectorAll('#bloom-gradient stop')].map((s) => s.getAttribute('stop-color'));
 
+describe('the bloom arc', () => {
   it('is plain mint on a bare island, and takes on the colour of each kind planted', async () => {
     const { user } = await mountBegun();
     expect(arcColours()).toEqual(['#8fe3b5']);
