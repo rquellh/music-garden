@@ -95,3 +95,7 @@ how they grow, the sky and the fireflies. No two plants of the same seed grow qu
 
 The site is TypeScript, three.js and Tone.js. [DEVELOPING.md](DEVELOPING.md) covers running it on
 your own machine and the tests.
+
+## License
+
+The code is under the [Apache License 2.0](LICENSE).
