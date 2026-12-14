@@ -61,6 +61,28 @@ function closeCard(): void {
   settle?.(null);
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const MINT = '#8fe3b5';
+const gradient = find('bloom-gradient');
+
+const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
+
+/**
+ * Colours the bloom arc with the kinds growing in the garden, in the order they were first planted: the more kinds,
+ * the more colourful the arc. With none it is plain mint.
+ */
+export function showBloomColours(types: ReadonlyArray<PlantType>): void {
+  const kinds = [...new Set(types)];
+  const colours = [MINT, ...kinds.map((t) => hex(TYPES[t].color))];
+  const stops = colours.map((colour, i) => {
+    const stop = document.createElementNS(SVG_NS, 'stop');
+    stop.setAttribute('offset', String(colours.length === 1 ? 0 : i / (colours.length - 1)));
+    stop.setAttribute('stop-color', colour);
+    return stop;
+  });
+  gradient.replaceChildren(...stops);
+}
+
 export function setupJourney(actions: JourneyActions): GameUi {
   find('path-btn').addEventListener('click', actions.travel);
   find('path-later').addEventListener('click', () => {

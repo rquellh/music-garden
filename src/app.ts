@@ -12,7 +12,7 @@ import { MAX_PLANTS, TYPES } from './plants/catalog.ts';
 import { Garden } from './plants/garden.ts';
 import { gardenReport } from './report.ts';
 import type { Burst, Plant, PlantType } from './types.ts';
-import { setupJourney } from './ui/journey.ts';
+import { setupJourney, showBloomColours } from './ui/journey.ts';
 import { setupPointer } from './ui/pointer.ts';
 import { closePopover, openPopover, placePopover, setupPopover, showMuted } from './ui/popover.ts';
 import {
@@ -301,7 +301,10 @@ function main(stage: Stage, createSound: Edges['createSound']): void {
   const garden = new Garden({
     scene: stage.scene,
     burst: world.burst,
-    onChange: () => showPlants(garden.plants.length),
+    onChange: () => {
+      showPlants(garden.plants.length);
+      showBloomColours(garden.plants.filter((p) => !p.wilting).map((p) => p.type));
+    },
     onRemove: (p) => {
       if (selection.plant === p) {
         selection.deselect();

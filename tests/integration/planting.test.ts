@@ -122,3 +122,19 @@ describe('planting before the sound has started', () => {
     expect(plantCount()).toBe('1 of 16 plants');
   });
 });
+
+describe('the bloom arc', () => {
+  const arcColours = (): Array<string | null> =>
+    [...document.querySelectorAll('#bloom-gradient stop')].map((s) => s.getAttribute('stop-color'));
+
+  it('is plain mint on a bare island, and takes on the colour of each kind planted', async () => {
+    const { user } = await mountBegun();
+    expect(arcColours()).toEqual(['#8fe3b5']);
+
+    await plantFromKeyboard(user, 'Bell flower');
+    await plantFromKeyboard(user, 'Moss pad');
+    await plantFromKeyboard(user, 'Bell flower');
+
+    expect(arcColours()).toEqual(['#8fe3b5', '#ffc46b', '#6ff0bf']);
+  });
+});
