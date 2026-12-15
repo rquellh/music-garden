@@ -19,8 +19,8 @@ const VARIETY = 0.5;
 const HARMONY_CAP = 3;
 const HARMONY_WEIGHT = 1.5;
 
-/** Meter filled per unit of worth per second: a varied garden of eight fills it in about four minutes. */
-const FILL_PER_UNIT = 1 / 5200;
+/** Meter filled per unit of worth per second: a varied garden of eight fills it in about two minutes. */
+const FILL_PER_UNIT = 1 / 2600;
 
 /** What `n` grown plants of one kind are worth together. */
 export function kindWorth(n: number): number {
