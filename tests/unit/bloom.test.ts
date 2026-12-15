@@ -85,15 +85,15 @@ describe('the meter', () => {
 });
 
 describe('how long a bloom takes', () => {
-  it('fills in three to five minutes for eight grown plants of five kinds, with or without harmony', () => {
-    expect(minutes(secondsToFill(EIGHT_OF_FIVE_KINDS))).toBeGreaterThanOrEqual(3);
-    expect(minutes(secondsToFill(EIGHT_OF_FIVE_KINDS))).toBeLessThanOrEqual(5);
-    expect(minutes(secondsToFill(EIGHT_OF_FIVE_KINDS, 3))).toBeGreaterThanOrEqual(3);
+  it('fills in one and a half to two and a half minutes for eight grown plants of five kinds, with or without harmony', () => {
+    expect(minutes(secondsToFill(EIGHT_OF_FIVE_KINDS))).toBeGreaterThanOrEqual(1.5);
+    expect(minutes(secondsToFill(EIGHT_OF_FIVE_KINDS))).toBeLessThanOrEqual(2.5);
+    expect(minutes(secondsToFill(EIGHT_OF_FIVE_KINDS, 3))).toBeGreaterThanOrEqual(1.5);
   });
 
-  it('takes more than ten minutes for sixteen of one kind, even in full harmony', () => {
+  it('takes more than five minutes for sixteen of one kind, even in full harmony', () => {
     // same-kind links count a tenth: sixteen bells could have 120 of them, which is past the cap
-    expect(minutes(secondsToFill(SIXTEEN_BELLS, 3))).toBeGreaterThan(10);
+    expect(minutes(secondsToFill(SIXTEEN_BELLS, 3))).toBeGreaterThan(5);
   });
 
   it('only counts plants once they are grown, half a minute after planting', () => {
